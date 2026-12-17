@@ -1,0 +1,8 @@
+# Keep LF endings everywhere: these files run inside Linux containers.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.pdf binary
+*.mp4 binary

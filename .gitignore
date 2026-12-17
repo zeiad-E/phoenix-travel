@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Environment (secrets live only here)
+.env
+.env.*
+!.env.example
+
+# Build output
+.next/
+out/
+dist/
+build/
+coverage/
+
+# Uploaded media (served from the backend volume, never committed)
+backend/uploads/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local tooling scratch
+.superpowers/
+playwright-report/
+test-results/
