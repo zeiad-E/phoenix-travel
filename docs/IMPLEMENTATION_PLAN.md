@@ -25,6 +25,7 @@
 - **API:** everything under `/api/v1`. JSON only. Error shape `{ "error": { "code": "SNAKE_CASE", "message": "…", "details": … } }`. Paginated lists return `{ "data": [...], "meta": { "page", "pageSize", "total" } }`.
 - **Money:** EGP only (`PAY-06`). Stored as `Decimal(10,2)`. No floats in price maths: use integer piastres or Prisma `Decimal` in calculations.
 - **Dates:** booking dates are calendar dates (`@db.Date`, `YYYY-MM-DD`) in the **Africa/Cairo** day. Ranges are **[start, end)**: the check-out date is not a booked night.
+- **Timestamps:** `DateTime` columns hold UTC. The pg pool pins every session to `TimeZone=UTC`, so raw SQL may compare them with `now()`. SQL never uses `CURRENT_DATE` for a booking date; the backend's `cairoToday()` decides it.
 - **Translatable content:** stored as JSONB `LocalizedText = { "ar": "…", "en": "…" }` (one key per language code). Adding a language means no schema change (`I18N-03`). The public API resolves text to the requested language with fallback to `en` (`I18N-06`).
 - **Locales:** `ar` (RTL) and `en` (LTR). The root URL picks the locale from the cookie, then Accept-Language, then `en`. The dashboard defaults to `ar`.
 - **Booking hold:** default `24` hours (setting `booking.holdHours`) (`BKG-02`).
@@ -239,7 +240,7 @@ All ids are `String @id @default(cuid())` unless noted. All tables have `created
 **Files:** `database/prisma/schema.prisma`, `database/prisma/migrations/*_init/`, `database/schema.sql`.
 
 - [ ] Write every enum and model from **Data Model** above, with relations, `onDelete` rules, indexes and `@db.Date` / `@db.Decimal(10,2)` types.
-  - `onDelete` rules: `Item → Booking` is `Restrict` (items with bookings are archived, never hard-deleted); join tables `Cascade`; `Review.itemId` is `SetNull`.
+  - `onDelete` rules: `Item → Booking` is `Restrict` (items with bookings are archived, never hard-deleted); join tables `Cascade`; `Review.itemId` is `SetNull`; `Booking.timeSlotId` is `Restrict` (capacity is counted per slot, so a booked slot is deactivated, never deleted).
 - [ ] `npm run db:migrate -- --name init`. **Verify:** the migration folder exists and `schema.sql` contains `CREATE TABLE "Booking"`.
 - [ ] **Verify restore from files:** drop and recreate a scratch DB, then run `psql < database/schema.sql` into it. It must succeed with 0 errors. Document this in `database/README.md` (sections: Migrate · Snapshot · Restore from migrations · Restore from schema.sql · Reset dev DB · Backup/restore data with `pg_dump`).
 - [ ] Commit `feat(db): initial schema`.
@@ -247,7 +248,7 @@ All ids are `String @id @default(cuid())` unless noted. All tables have `created
 ### Task P1-T3: Seed data
 **Files:** `backend/src/db/seed/seed.js`, `backend/src/db/seed/data/*.js`, `backend/src/db/seed/assets/*`, `backend/scripts/create-admin.js`.
 
-**Produces:** a dev database matching REQUIREMENTS §13. The seed is idempotent (upserts by slug/key).
+**Produces:** a dev database matching REQUIREMENTS §13. The seed is safe to re-run. Base data (languages, settings, fixed pages) is created when missing and never overwritten. Starter content (categories, items, media, slides, sample reviews) loads once per database, guarded by the setting `system.starterContentSeededAt`, so a re-run never restores something an admin deleted.
 
 - [ ] Languages: `en` (default, ltr), `ar` (rtl), both enabled.
 - [ ] Settings:
@@ -290,14 +291,14 @@ All ids are `String @id @default(cuid())` unless noted. All tables have `created
 
 **Produces:**
 - `createApp() -> express.Application` from `app.js`. It installs helmet, CORS (`FRONTEND_ORIGIN`, credentials), `express.json({ limit: '1mb' })`, cookie parsing, the `lang` middleware, `/uploads` static, routes under `/api/v1`, `/api/docs`, then 404 and errors.
-- `prisma` singleton in `db/prisma.js`: a `pg.Pool` with `max = DB_POOL_MAX`, `idleTimeoutMillis 30000`, and a statement timeout of 15 s, passed to the Prisma pg adapter.
+- `prisma` singleton in `db/prisma.js` (already created in P1; P2 switches it to the validated env): a `pg.Pool` with `max = DB_POOL_MAX`, `idleTimeoutMillis 30000`, `connectionTimeoutMillis 5000`, a 15 s statement timeout and `options: '-c TimeZone=UTC'`, passed to `new PrismaPg(pool, { disposeExternalPool: true })` so `$disconnect()` closes the pool.
 - `class HttpError extends Error { constructor(status, code, message, details) }` plus helpers `badRequest`, `unauthorized`, `notFound`, `conflict`, `unprocessable`, `tooLarge`.
 - `validate({ body?, query?, params? })` middleware runs zod schemas and puts parsed values on `req.valid`. Failures return `400 VALIDATION_FAILED` with field details.
 - `lang` middleware sets `req.lang` from `?lang=`, then `Accept-Language`, then `en`, limited to enabled languages (cached for 60 s).
 - `server.js` loads env, calls `createApp()`, `listen(BACKEND_PORT)`, and on SIGTERM/SIGINT closes the server and runs `prisma.$disconnect()`.
 
-- [ ] Test `GET /api/v1/health → 200 { status: 'ok', db: 'ok' }` (runs `SELECT 1`). Test unknown route → `404 NOT_FOUND` in the error shape. Test a thrown `HttpError(409,'X')` → `409 { error: { code: 'X' } }`. A non-HttpError → `500 INTERNAL_ERROR`, with no stack trace in production.
-- [ ] Test harness: integration tests use `DATABASE_URL_TEST`. `tests/setup/db.js` runs `prisma migrate reset --force --skip-seed` once per run and exports `resetData()`, which truncates all tables between files.
+- [ ] Test `GET /api/v1/health → 200 { status: 'ok', db: 'ok' }` (runs `SELECT 1`). Test unknown route → `404 NOT_FOUND` in the error shape. Test a thrown `HttpError(409,'X')` → `409 { error: { code: 'X' } }`. A non-HttpError → `500 INTERNAL_ERROR`, with no stack trace in production. Test `db session is UTC` (`current_setting('TimeZone') = 'UTC'`).
+- [ ] Test harness: integration tests use `DATABASE_URL_TEST`. `tests/setup/db.js` runs `prisma migrate deploy` against it once per run (Prisma 7 removed `--skip-seed`, and blocks `migrate reset` when an AI agent runs it). It exports `resetData()`, which runs `TRUNCATE … RESTART IDENTITY CASCADE` on every app table between files.
 - [ ] Commit.
 
 ### Task P2-T2: i18n helpers, views and utils
@@ -429,10 +430,10 @@ Every resource follows the same pattern: `models/x.model.js` → `services/x.ser
 **Files:** `items.*`, `routes.*` (vehicle routes), `timeSlots.*`, `priceRules.*`, `availabilityBlocks.*`, `validators/itemDetails.validators.js`.
 
 - `itemDetails.validators.js` exports `detailsSchemaFor(bookingMode)`:
-  - **UNIT:** `{ rooms, beds, bathrooms, maxGuests, floor?, view?: 'sea'|'street'|'garden'|'other', amenities: string[], beachDistanceM? }`
+  - **UNIT:** `{ building LT?, apartmentNo?, rooms, beds, bathrooms, maxGuests, floor?, view?: 'sea'|'street'|'garden'|'other', amenities: string[], beachDistanceM? }`. `amenities` and `features` are keys (`kitchen`, `tv`, `air-conditioning`, …) that the frontend translates.
   - **STOCK:** `{ maxGuests, bedType LT, features: string[] }`
   - **ROUTE:** `{ seats, luggage }`
-  - **ACTIVITY:** `{ durationMinutes?, minAge?, meetingPoint LT? }`
+  - **ACTIVITY:** `{ durationMinutes?, minAge?, meetingPoint LT?, transportIncluded? }`
   - **INQUIRY:** `{ indicativePrice LT? , schedule LT? }`
 - Public routes:
   - `GET /items/:slug`: the full detail page payload, including media, hotel, routes/slots and the deposit and policy (item override, else category default), with a `bookable: boolean` flag (false for INQUIRY or `whatsappOnly`) and a `whatsappMessage` (localized "Hello, I'd like to book …").
@@ -441,7 +442,7 @@ Every resource follows the same pattern: `models/x.model.js` → `services/x.ser
     - **Delete rule:** if the item has bookings, set `archivedAt` (`200 { archived: true }`); otherwise hard-delete.
   - `POST /admin/items/:id/duplicate`
   - `GET|POST /admin/items/:id/routes`, `PATCH|DELETE /admin/routes/:id`
-  - `GET|POST /admin/items/:id/slots`, `PATCH|DELETE /admin/slots/:id`
+  - `GET|POST /admin/items/:id/slots`, `PATCH|DELETE /admin/slots/:id` (a slot with bookings cannot be deleted: `409 SLOT_HAS_BOOKINGS`, deactivate it instead; the database enforces this with `onDelete: Restrict`)
   - `GET|POST /admin/items/:id/price-rules`, `PATCH|DELETE /admin/price-rules/:id` (rules on the same item must not overlap: `409 PRICE_RULE_OVERLAP`)
   - `GET|POST /admin/items/:id/blocks`, `PATCH|DELETE /admin/blocks/:id` (`quantity ≤ stockQuantity`)
 - [ ] Tests:
@@ -453,6 +454,7 @@ Every resource follows the same pattern: `models/x.model.js` → `services/x.ser
   - `PRICE_RULE_OVERLAP`
   - `route only allowed on ROUTE items`
   - `slot only on ACTIVITY items`
+  - `delete slot with bookings → 409 SLOT_HAS_BOOKINGS`
 - [ ] Commit.
 
 ### Task P4-T5: Media library + uploads
@@ -504,7 +506,7 @@ Every resource follows the same pattern: `models/x.model.js` → `services/x.ser
 - `nightlyPrice(item, date) -> Decimal`: the PriceRule covering `date`, else `basePrice`.
 - `quote(item, input) -> { lines: [{ labelKey, unitPrice, quantity, nights?, amount }], total, deposit, currency: 'EGP' }`. Pure; `item` comes loaded with its rules, routes and slots.
   - **STOCK/UNIT:** Σ nightlyPrice × quantity. Must meet `minNights` (`422 MIN_NIGHTS`) and guests ≤ maxGuests × quantity (`422 TOO_MANY_GUESTS`).
-  - **ACTIVITY:** `PER_PERSON` = adults×basePrice + children×(childPrice ?? basePrice). `PER_TICKET`/`PER_RIDE` = quantity×basePrice.
+  - **ACTIVITY:** `PER_PERSON` and `PER_TICKET` = adults×basePrice + children×(childPrice ?? basePrice) (adult and child tickets, `AQP-02`). `PER_RIDE` = quantity×basePrice.
   - **ROUTE:** the route price, or `roundTripPrice` when `roundTrip` (`422 NO_ROUND_TRIP` if null).
   - **Deposit:** `FIXED` = value (capped at the total); `PERCENT` = round(total × value/100, 2); `NONE` = 0. The item setting wins over the category.
 - Public route `POST /bookings/quote` (same body as create, without customer fields) → the quote, plus `available` for the chosen range.
@@ -512,6 +514,7 @@ Every resource follows the same pattern: `models/x.model.js` → `services/x.ser
   - `Aug price rule applies only to Aug nights`
   - `3 nights × 2 rooms`
   - `safari 2 adults 1 child`
+  - `aqua park adult and child tickets`
   - `round trip price`
   - `percent deposit rounding`
   - `fixed deposit capped at total`
@@ -527,7 +530,8 @@ Every resource follows the same pattern: `models/x.model.js` → `services/x.ser
   2. Load the item and its category. Reject archived, inactive, INQUIRY or `whatsappOnly` items (`422 BOOKING_NOT_ALLOWED`).
   3. Check availability (P5-T1). If short, `409 BOOKING_UNAVAILABLE` with `{ available }`.
   4. Quote (P5-T2).
-  5. Insert with `status PENDING` (admin source may pass `CONFIRMED`), `holdExpiresAt = now + setting booking.holdHours`, `itemSnapshot`, `priceBreakdown`, totals, and `paymentMethod CASH`. Generate `reference = PX-<year>-<seq padded 5>` in the same transaction.
+  5. Insert with `status PENDING` (admin source may pass `CONFIRMED`), `holdExpiresAt = now + setting booking.holdHours`, `itemSnapshot`, `priceBreakdown`, totals, `paymentMethod CASH`, and `createdByAdminId = adminId` for admin bookings. `reference` is required at insert, so first take `seq = nextval(pg_get_serial_sequence('"Booking"', 'seq'))` in the same transaction, then insert both `seq` and `reference = PX-<year>-<seq padded 5>`.
+- **Migration (this task):** add `Booking.createdByAdminId String?` and `Booking.statusChangedByAdminId String?`, both relations to `AdminUser` with `onDelete: SetNull`.
 - Public route `POST /bookings`: rate-limited to 10 per hour per IP, with honeypot field `website` (must be empty, otherwise silently 201 with no record). Returns `{ reference, status, total, deposit, holdExpiresAt, whatsappUrl }`.
 - `expireStaleHolds(now) -> count`: sets `EXPIRED` where PENDING and `holdExpiresAt ≤ now`. `server.js` runs it every 5 minutes.
 - Customer validation: name 2–80 characters; phone in E.164 (`+` and 8–15 digits) with `phoneIsWhatsapp`; email optional and valid; nationality optional ISO-2; notes ≤ 1000; `acceptTerms` true.
@@ -562,7 +566,7 @@ Every resource follows the same pattern: `models/x.model.js` → `services/x.ser
 
 **Produces:**
 - `listBookings(filters) -> paginated`. Filters: `status`, `categoryId`, `itemId`, `from`, `to`, `q` (name, phone or reference). Sort newest first.
-- `changeStatus(id, to, adminId)`: follows the **Status transitions** table, otherwise `422 INVALID_TRANSITION`. Sets `confirmedAt`/`cancelledAt` and clears `holdExpiresAt` on confirm.
+- `changeStatus(id, to, adminId)`: follows the **Status transitions** table, otherwise `422 INVALID_TRANSITION`. Sets `confirmedAt`/`cancelledAt`, records `statusChangedByAdminId`, and clears `holdExpiresAt` on confirm.
 - `extendHold(id, hours)`
 - `updateBooking(id, { internalNotes?, depositReceived?, paymentStatus? })`
 - Manual booking = `createBooking(input, { source: 'ADMIN' })`, which can skip `acceptTerms` and set the initial status.

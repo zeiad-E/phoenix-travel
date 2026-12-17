@@ -1,11 +1,13 @@
 // Launch items. All prices are placeholders (REQUIREMENTS §13.1); the admin sets
 // real prices from the dashboard. Apartment details are starting values for the
 // admin to confirm. `media` names files in ../assets, cover first.
+// `details` follows the per-mode shapes in IMPLEMENTATION_PLAN P4-T4. Amenity keys are
+// translated by the frontend; the lists below are what the Drive photos show.
 
 const SEASON_2027 = { availableFrom: '2027-06-01', availableTo: '2027-10-01' };
 const AUGUST_2027 = { startDate: '2027-08-01', endDate: '2027-09-01', price: '1100.00', label: 'August high season' };
 
-const apartment = ({ slug, name, building, floor, apartmentNo, basePrice, media, view = null }) => ({
+const apartment = ({ slug, name, building, floor, apartmentNo, basePrice, media, amenities, view }) => ({
   slug,
   category: 'apartments',
   priceUnit: 'PER_NIGHT',
@@ -25,7 +27,17 @@ const apartment = ({ slug, name, building, floor, apartmentNo, basePrice, media,
     ar: `شقة مريحة ومفروشة بالكامل في ${building.ar} بمرسى مطروح. ريسبشن وغرف نوم ومطبخ وبلكونة، جاهزة للعائلات والأصحاب. الاستلام الساعة 9 الصبح.`,
   },
   address: { en: `${building.en}, Marsa Matrouh`, ar: `${building.ar}، مرسى مطروح` },
-  details: { building, floor, apartmentNo, bedrooms: 2, bathrooms: 1, maxGuests: 6, view },
+  details: {
+    building,
+    ...(apartmentNo && { apartmentNo }),
+    floor,
+    rooms: 2,
+    beds: 4,
+    bathrooms: 1,
+    maxGuests: 6,
+    ...(view && { view }),
+    amenities,
+  },
   priceRules: [AUGUST_2027],
   media,
 });
@@ -74,6 +86,7 @@ export const items = [
     floor: 5,
     apartmentNo: '502',
     basePrice: '600.00',
+    amenities: ['kitchen', 'fridge', 'tv', 'fan', 'balcony'],
     media: [1, 2, 3, 4, 5].map((n) => `drive/panorama-beach-${n}.jpg`),
   }),
   apartment({
@@ -84,6 +97,7 @@ export const items = [
     apartmentNo: '7',
     basePrice: '700.00',
     view: 'sea',
+    amenities: ['kitchen', 'fridge', 'tv', 'air-conditioning', 'balcony'],
     media: [1, 2, 3, 4, 5].map((n) => `drive/lido-class-${n}.jpg`),
   }),
   apartment({
@@ -91,8 +105,8 @@ export const items = [
     name: { en: 'Green Building, 5th Floor', ar: 'العمارة الخضرا، الدور الخامس' },
     building: { en: 'Green Building', ar: 'العمارة الخضرا' },
     floor: 5,
-    apartmentNo: null,
     basePrice: '800.00',
+    amenities: ['kitchen', 'fridge', 'tv', 'fan', 'washing-machine', 'balcony'],
     media: [1, 2, 3, 4, 5].map((n) => `drive/green-building-${n}.jpg`),
   }),
 
@@ -147,7 +161,7 @@ export const items = [
       en: ['Transport', 'Camp entry fees', 'Beach buggy', 'Bedouin abu-mardam dinner', 'Water, tea and zarda', 'Tents and Bedouin seating', 'Fire show', 'Africano show', "Clown and kids' activities"],
       ar: ['الانتقالات', 'رسوم دخول المخيم', 'بيتش باجي', 'عشاء بدوي أبو مردم', 'مياه وشاي وزردة', 'خيام وقعدة بدوي', 'عرض النار', 'عرض أفريكانو', 'مهرج وأنشطة للأطفال'],
     },
-    details: { durationHours: 5, meetingPoint: { en: 'Pickup from your hotel or apartment', ar: 'نعدي عليك في الفندق أو الشقة' } },
+    details: { durationMinutes: 300, meetingPoint: { en: 'Pickup from your hotel or apartment', ar: 'نعدي عليك في الفندق أو الشقة' } },
     timeSlots: [{ startTime: '19:00' }],
     media: ['drive/safari-1.jpg', 'drive/safari-2.jpg', 'drive/safari-3.jpg'],
   },

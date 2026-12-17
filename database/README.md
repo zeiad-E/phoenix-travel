@@ -49,6 +49,8 @@ Docker does this automatically when the backend container starts. Then load the 
 npm run db:seed
 ```
 
+The seed is safe to run again. Languages, settings and the fixed pages are created if missing, and existing ones are never changed. The starter catalogue (categories, items, photos, hero slides) is loaded only once per database, so a later run never brings back something an admin deleted. Sample reviews are development data and are skipped when `NODE_ENV=production`.
+
 ## Restore from schema.sql
 
 When you only have the files (no Prisma tooling), build the schema straight from the snapshot. From the repo root (works in PowerShell and bash):
@@ -98,5 +100,6 @@ Backups contain customer data. Keep them out of the repository.
 
 - Columns commented `LT` hold translated text as JSON: `{ "ar": "…", "en": "…" }`. Adding a language needs no schema change.
 - Booking dates are calendar dates in the Africa/Cairo day. Every date range is half-open, `[start, end)`: the check-out date is not a booked night.
+- Timestamps (`DateTime` columns such as `createdAt` or `holdExpiresAt`) are stored in UTC. The backend pins its database sessions to UTC, so raw SQL can compare them with `now()`. Never use `CURRENT_DATE` for a booking date: today's booking date is the Cairo calendar day, computed in the backend.
 - Money is EGP, `Decimal(10,2)`.
 - Items that have bookings are archived (`archivedAt`), never deleted.

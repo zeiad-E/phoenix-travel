@@ -12,9 +12,16 @@ export function createPrismaClient({
     connectionString,
     max,
     idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 5_000,
     statement_timeout: 15_000,
+    // Prisma stores DateTime values as UTC in `timestamp` columns. Pinning the
+    // session to UTC keeps raw SQL such as `"holdExpiresAt" > now()` correct,
+    // whatever time zone the database server is configured with.
+    options: '-c TimeZone=UTC',
   });
-  return new PrismaClient({ adapter: new PrismaPg(pool) });
+  // disposeExternalPool: prisma.$disconnect() also closes the pool, so scripts
+  // and the server exit promptly instead of waiting for idle connections.
+  return new PrismaClient({ adapter: new PrismaPg(pool, { disposeExternalPool: true }) });
 }
 
 export const prisma = createPrismaClient();

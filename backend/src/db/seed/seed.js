@@ -1,6 +1,10 @@
 // Loads the site's starting content (REQUIREMENTS §13) into the database named by DATABASE_URL.
-// Safe to run again: it only creates what is missing and never overwrites changes made
-// from the dashboard. Run with `npm run db:seed` (or `npm run db:reset` for a clean start).
+// Run with `npm run db:seed` (or `npm run db:reset` for a clean start). Safe to run again:
+// - Base data (languages, settings, the fixed pages) is ensured on every run: anything
+//   missing is created, nothing existing is changed.
+// - Starter content (categories, items, photos, hero slides, sample reviews) is loaded
+//   only once per database. After that the dashboard owns it, so a later run never
+//   brings back something the admin deleted.
 import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +22,8 @@ const backendDir = fileURLToPath(new URL('../../../', import.meta.url));
 const assetsDir = fileURLToPath(new URL('./assets/', import.meta.url));
 const uploadDir = path.resolve(backendDir, process.env.UPLOAD_DIR ?? './uploads');
 const manifest = JSON.parse(await readFile(path.join(assetsDir, 'manifest.json'), 'utf8'));
+
+const STARTER_MARKER = 'system.starterContentSeededAt';
 
 const createdCount = {};
 const countCreated = (label) => {
@@ -83,15 +89,19 @@ async function seedItem(item, categoryId) {
   countCreated('item');
 }
 
-async function main() {
+async function seedBase() {
   for (const language of languages) {
     await createIfMissing('language', { code: language.code }, language);
   }
-
   for (const [key, value] of Object.entries(settings)) {
     await createIfMissing('setting', { key }, { key, value });
   }
+  for (const page of pages) {
+    await createIfMissing('page', { slug: page.slug }, page);
+  }
+}
 
+async function seedStarterContent() {
   const categoryIds = {};
   for (const { cover, ...category } of categories) {
     const coverMediaId = cover ? await seedImage(cover, category.name) : null;
@@ -101,10 +111,6 @@ async function main() {
 
   for (const item of items) {
     await seedItem(item, categoryIds[item.category]);
-  }
-
-  for (const page of pages) {
-    await createIfMissing('page', { slug: page.slug }, page);
   }
 
   for (const [i, { media, ...slide }] of slides.entries()) {
@@ -129,6 +135,19 @@ async function main() {
         moderatedAt: status === 'PENDING' ? null : new Date(),
       });
     }
+  }
+
+  await prisma.setting.create({ data: { key: STARTER_MARKER, value: new Date().toISOString() } });
+}
+
+async function main() {
+  await seedBase();
+
+  const marker = await prisma.setting.findUnique({ where: { key: STARTER_MARKER } });
+  if (marker) {
+    console.log(`Starter content already loaded on ${marker.value}; skipped.`);
+  } else {
+    await seedStarterContent();
   }
 
   const { SEED_ADMIN_USERNAME: username, SEED_ADMIN_PASSWORD: password } = process.env;

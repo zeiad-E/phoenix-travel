@@ -9,6 +9,9 @@
 // - Booking dates are calendar dates (@db.Date) in the Africa/Cairo day.
 //   Every date range is half-open: [startDate, endDate).
 // - Money is EGP, Decimal(10,2).
+// - DateTime (timestamp) columns hold UTC. The backend pins its database sessions to UTC,
+//   so raw SQL may compare them with now(). Never use CURRENT_DATE for booking dates:
+//   the booking day is the Africa/Cairo calendar day, computed in the backend.
 
 generator client {
   provider            = "prisma-client"
@@ -384,7 +387,8 @@ model Booking {
   startDate       DateTime      @db.Date
   endDate         DateTime?     @db.Date // exclusive check-out date; null for single-day bookings
   timeSlotId      String?
-  timeSlot        TimeSlot?     @relation(fields: [timeSlotId], references: [id], onDelete: SetNull)
+  // Restrict: capacity is counted per slot, so a slot with bookings is deactivated, never deleted.
+  timeSlot        TimeSlot?     @relation(fields: [timeSlotId], references: [id], onDelete: Restrict)
   routeId         String?
   route           Route?        @relation(fields: [routeId], references: [id], onDelete: SetNull)
   roundTrip       Boolean       @default(false)
