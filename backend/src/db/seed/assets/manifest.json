@@ -1,0 +1,164 @@
+{
+  "brand/logo.png": {
+    "height": 1200,
+    "mime": "image/png",
+    "sizeBytes": 291480,
+    "width": 920
+  },
+  "drive/green-building-1.jpg": {
+    "height": 1200,
+    "mime": "image/jpeg",
+    "sizeBytes": 235186,
+    "width": 1600
+  },
+  "drive/green-building-2.jpg": {
+    "height": 1200,
+    "mime": "image/jpeg",
+    "sizeBytes": 238261,
+    "width": 1600
+  },
+  "drive/green-building-3.jpg": {
+    "height": 1200,
+    "mime": "image/jpeg",
+    "sizeBytes": 338453,
+    "width": 1600
+  },
+  "drive/green-building-4.jpg": {
+    "height": 1200,
+    "mime": "image/jpeg",
+    "sizeBytes": 198258,
+    "width": 1600
+  },
+  "drive/green-building-5.jpg": {
+    "height": 1200,
+    "mime": "image/jpeg",
+    "sizeBytes": 223696,
+    "width": 1600
+  },
+  "drive/lido-class-1.jpg": {
+    "height": 960,
+    "mime": "image/jpeg",
+    "sizeBytes": 177306,
+    "width": 1280
+  },
+  "drive/lido-class-2.jpg": {
+    "height": 1200,
+    "mime": "image/jpeg",
+    "sizeBytes": 250745,
+    "width": 1600
+  },
+  "drive/lido-class-3.jpg": {
+    "height": 960,
+    "mime": "image/jpeg",
+    "sizeBytes": 154899,
+    "width": 1280
+  },
+  "drive/lido-class-4.jpg": {
+    "height": 960,
+    "mime": "image/jpeg",
+    "sizeBytes": 145755,
+    "width": 1280
+  },
+  "drive/lido-class-5.jpg": {
+    "height": 960,
+    "mime": "image/jpeg",
+    "sizeBytes": 152813,
+    "width": 1280
+  },
+  "drive/matrouh-coast-1.jpg": {
+    "height": 284,
+    "mime": "image/jpeg",
+    "sizeBytes": 19778,
+    "width": 640
+  },
+  "drive/panorama-beach-1.jpg": {
+    "height": 1200,
+    "mime": "image/jpeg",
+    "sizeBytes": 241541,
+    "width": 1600
+  },
+  "drive/panorama-beach-2.jpg": {
+    "height": 1200,
+    "mime": "image/jpeg",
+    "sizeBytes": 217808,
+    "width": 1600
+  },
+  "drive/panorama-beach-3.jpg": {
+    "height": 1200,
+    "mime": "image/jpeg",
+    "sizeBytes": 268348,
+    "width": 1600
+  },
+  "drive/panorama-beach-4.jpg": {
+    "height": 1200,
+    "mime": "image/jpeg",
+    "sizeBytes": 245580,
+    "width": 1600
+  },
+  "drive/panorama-beach-5.jpg": {
+    "height": 1200,
+    "mime": "image/jpeg",
+    "sizeBytes": 269846,
+    "width": 1600
+  },
+  "drive/parasailing-1.jpg": {
+    "height": 640,
+    "mime": "image/jpeg",
+    "sizeBytes": 21808,
+    "width": 352
+  },
+  "drive/rotating-ride-1.jpg": {
+    "height": 271,
+    "mime": "image/jpeg",
+    "sizeBytes": 25171,
+    "width": 640
+  },
+  "drive/safari-1.jpg": {
+    "height": 720,
+    "mime": "image/jpeg",
+    "sizeBytes": 44812,
+    "width": 1280
+  },
+  "drive/safari-2.jpg": {
+    "height": 720,
+    "mime": "image/jpeg",
+    "sizeBytes": 82776,
+    "width": 1280
+  },
+  "drive/safari-3.jpg": {
+    "height": 720,
+    "mime": "image/jpeg",
+    "sizeBytes": 55642,
+    "width": 1280
+  },
+  "drive/water-car-1.jpg": {
+    "height": 284,
+    "mime": "image/jpeg",
+    "sizeBytes": 16122,
+    "width": 640
+  },
+  "drive/water-car-2.jpg": {
+    "height": 284,
+    "mime": "image/jpeg",
+    "sizeBytes": 20205,
+    "width": 640
+  },
+  "drive/wawa-land-1.jpg": {
+    "height": 720,
+    "mime": "image/jpeg",
+    "sizeBytes": 127060,
+    "width": 1080
+  },
+  "drive/wawa-land-2.jpg": {
+    "height": 854,
+    "mime": "image/jpeg",
+    "sizeBytes": 57589,
+    "width": 480
+  },
+  "drive/yacht-1.jpg": {
+    "height": 640,
+    "mime": "image/jpeg",
+    "sizeBytes": 21009,
+    "width": 352
+  }
+}
