@@ -1,0 +1,476 @@
+// Phoenix Travel database schema. This file is the single source of truth.
+//
+// Change it, then run `npm run db:migrate -- --name <change>` in backend/.
+// That creates a migration in ./migrations and regenerates ../schema.sql.
+// Never change the database by hand.
+//
+// Conventions:
+// - Columns typed Json and commented "LT" hold LocalizedText: { "ar": "...", "en": "..." }.
+// - Booking dates are calendar dates (@db.Date) in the Africa/Cairo day.
+//   Every date range is half-open: [startDate, endDate).
+// - Money is EGP, Decimal(10,2).
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../../backend/src/generated/prisma"
+  runtime             = "nodejs"
+  moduleFormat        = "esm"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum BookingMode {
+  STOCK // hotel rooms: many identical units with a quantity
+  UNIT // apartments: one unique unit with its own calendar
+  ROUTE // transportation: price per vehicle type and route
+  ACTIVITY // safari, water games, aqua park: date (+ time slot) and capacity
+  INQUIRY // yacht trips: marketing only, booked on WhatsApp
+}
+
+enum PriceUnit {
+  PER_NIGHT
+  PER_PERSON
+  PER_TICKET
+  PER_RIDE
+  PER_TRIP
+  PER_VEHICLE
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+  EXPIRED
+}
+
+enum BookingSource {
+  WEBSITE
+  ADMIN
+}
+
+enum PaymentMethod {
+  CASH
+  PAYMOB
+  FAWRY
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+  REFUNDED
+  FAILED
+}
+
+enum DepositType {
+  NONE
+  FIXED
+  PERCENT
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum MediaKind {
+  IMAGE
+  VIDEO
+  EMBED // YouTube / Vimeo link
+}
+
+// ──────────────────────────── Admin ─────────────────────────────
+
+model AdminUser {
+  id           String         @id @default(cuid())
+  username     String         @unique
+  passwordHash String
+  lastLoginAt  DateTime?
+  sessions     AdminSession[]
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+}
+
+// The cookie holds a random token; only its SHA-256 is stored here.
+model AdminSession {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  adminId   String
+  admin     AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([adminId])
+  @@index([expiresAt])
+}
+
+// ─────────────────────── Site configuration ───────────────────────
+
+// Languages are data, so adding one needs no schema change.
+model Language {
+  code       String   @id @db.VarChar(8) // "ar", "en"
+  name       String // English name, e.g. "Arabic"
+  nativeName String // e.g. "العربية"
+  dir        String   @default("ltr") @db.VarChar(3) // "rtl" | "ltr"
+  enabled    Boolean  @default(true)
+  isDefault  Boolean  @default(false)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+// Key/value settings: contact details, social links, WhatsApp, hold hours, payment methods.
+model Setting {
+  key       String   @id
+  value     Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Editable static pages: home, about, contact, terms, privacy.
+model Page {
+  slug      String   @id
+  content   Json     @default("{}") // named sections, each LT
+  seo       Json     @default("{}") // { title: LT, description: LT }
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model HeroSlide {
+  id        String   @id @default(cuid())
+  title     Json     @default("{}") // LT
+  subtitle  Json     @default("{}") // LT
+  ctaLabel  Json     @default("{}") // LT
+  ctaHref   String?
+  mediaId   String
+  media     Media    @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([active, sortOrder])
+}
+
+// ───────────────────────────── Media ─────────────────────────────
+
+model Media {
+  id         String       @id @default(cuid())
+  kind       MediaKind
+  path       String? // file path under UPLOAD_DIR (IMAGE, VIDEO)
+  url        String? // external link (EMBED)
+  variants   Json         @default("{}") // { "480": path, "960": path, "1600": path }
+  width      Int?
+  height     Int?
+  sizeBytes  Int?
+  mime       String?
+  alt        Json         @default("{}") // LT
+  heroSlides HeroSlide[]
+  categories Category[]
+  items      ItemMedia[]
+  hotels     HotelMedia[]
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+}
+
+// ──────────────────────────── Catalog ────────────────────────────
+
+model Category {
+  id           String      @id @default(cuid())
+  slug         String      @unique
+  bookingMode  BookingMode
+  name         Json        @default("{}") // LT
+  summary      Json        @default("{}") // LT
+  description  Json        @default("{}") // LT
+  coverMediaId String?
+  coverMedia   Media?      @relation(fields: [coverMediaId], references: [id], onDelete: SetNull)
+  icon         String?
+  active       Boolean     @default(true)
+  whatsappOnly Boolean     @default(false) // YCH-05: switch a whole category to WhatsApp booking
+  sortOrder    Int         @default(0)
+  policy       Json        @default("{}") // LT, default cancellation policy (BKG-06)
+  depositType  DepositType @default(NONE)
+  depositValue Decimal?    @db.Decimal(10, 2)
+  seo          Json        @default("{}")
+  items        Item[]
+  reviews      Review[]
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([active, sortOrder])
+}
+
+model Hotel {
+  id          String       @id @default(cuid())
+  slug        String       @unique
+  name        Json         @default("{}") // LT
+  description Json         @default("{}") // LT
+  address     Json         @default("{}") // LT
+  lat         Float?
+  lng         Float?
+  stars       Int?
+  facilities  Json         @default("{}") // { "ar": [...], "en": [...] }
+  active      Boolean      @default(true)
+  sortOrder   Int          @default(0)
+  media       HotelMedia[]
+  items       Item[] // room types
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([active, sortOrder])
+}
+
+model HotelMedia {
+  hotelId   String
+  hotel     Hotel   @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  mediaId   String
+  media     Media   @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  sortOrder Int     @default(0)
+  isCover   Boolean @default(false)
+
+  @@id([hotelId, mediaId])
+  @@index([mediaId])
+}
+
+// One table for every bookable or showcase item, whatever its category.
+// Fields that business logic reads are columns; display-only fields that differ
+// per booking mode (beds, seats, duration, minimum age, ...) live in `details`.
+model Item {
+  id            String              @id @default(cuid())
+  categoryId    String
+  category      Category            @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  hotelId       String? // set for hotel room types
+  hotel         Hotel?              @relation(fields: [hotelId], references: [id], onDelete: Restrict)
+  slug          String              @unique
+  name          Json                @default("{}") // LT
+  summary       Json                @default("{}") // LT
+  description   Json                @default("{}") // LT
+  included      Json                @default("{}") // { "ar": [...], "en": [...] }
+  excluded      Json                @default("{}") // { "ar": [...], "en": [...] }
+  address       Json                @default("{}") // LT
+  lat           Float?
+  lng           Float?
+  basePrice     Decimal?            @db.Decimal(10, 2) // adult / unit price; null = price on request
+  childPrice    Decimal?            @db.Decimal(10, 2)
+  priceUnit     PriceUnit
+  availableFrom DateTime?           @db.Date
+  availableTo   DateTime?           @db.Date // exclusive, like every range
+  stockQuantity Int                 @default(1) // rooms of this type; always 1 for apartments
+  capacity      Int? // activities: people (or tickets/rides) per date and slot; null = unlimited
+  minNights     Int                 @default(1)
+  checkInTime   String?             @db.VarChar(5) // "HH:MM"
+  checkOutTime  String?             @db.VarChar(5)
+  whatsappOnly  Boolean             @default(false)
+  details       Json                @default("{}")
+  policy        Json? // LT; null = use the category's policy
+  depositType   DepositType? // null = use the category's deposit
+  depositValue  Decimal?            @db.Decimal(10, 2)
+  active        Boolean             @default(true)
+  featured      Boolean             @default(false)
+  archivedAt    DateTime? // items with bookings are archived instead of deleted
+  sortOrder     Int                 @default(0)
+  seo           Json                @default("{}")
+  media         ItemMedia[]
+  priceRules    PriceRule[]
+  blocks        AvailabilityBlock[]
+  routes        Route[]
+  timeSlots     TimeSlot[]
+  bookings      Booking[]
+  reviews       Review[]
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  @@index([categoryId, active, sortOrder])
+  @@index([hotelId])
+  @@index([featured])
+}
+
+model ItemMedia {
+  itemId    String
+  item      Item    @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  mediaId   String
+  media     Media   @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  sortOrder Int     @default(0)
+  isCover   Boolean @default(false)
+
+  @@id([itemId, mediaId])
+  @@index([mediaId])
+}
+
+// A nightly price that overrides basePrice for [startDate, endDate) (APT-06).
+model PriceRule {
+  id        String   @id @default(cuid())
+  itemId    String
+  item      Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  startDate DateTime @db.Date
+  endDate   DateTime @db.Date
+  price     Decimal  @db.Decimal(10, 2)
+  label     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([itemId, startDate, endDate])
+}
+
+// Units taken out of sale for [startDate, endDate): offline sales, maintenance (HTL-06).
+model AvailabilityBlock {
+  id        String   @id @default(cuid())
+  itemId    String
+  item      Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  startDate DateTime @db.Date
+  endDate   DateTime @db.Date
+  quantity  Int      @default(1)
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([itemId, startDate, endDate])
+}
+
+// A priced route for a vehicle type (the Item).
+model Route {
+  id             String    @id @default(cuid())
+  itemId         String
+  item           Item      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  from           Json      @default("{}") // LT
+  to             Json      @default("{}") // LT
+  price          Decimal   @db.Decimal(10, 2)
+  roundTripPrice Decimal?  @db.Decimal(10, 2)
+  active         Boolean   @default(true)
+  sortOrder      Int       @default(0)
+  bookings       Booking[]
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([itemId, active, sortOrder])
+}
+
+// Start time of an activity. An activity with no slots runs once per day.
+model TimeSlot {
+  id        String    @id @default(cuid())
+  itemId    String
+  item      Item      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  startTime String    @db.VarChar(5) // "HH:MM"
+  label     Json? // LT
+  active    Boolean   @default(true)
+  sortOrder Int       @default(0)
+  bookings  Booking[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([itemId, active, sortOrder])
+}
+
+// ─────────────────────────── Bookings ───────────────────────────
+
+// A booking holds inventory while CONFIRMED, or PENDING with holdExpiresAt in the future.
+// itemSnapshot and priceBreakdown freeze what was booked and its price (BKG-05).
+model Booking {
+  id              String        @id @default(cuid())
+  seq             Int           @unique @default(autoincrement())
+  reference       String        @unique // PX-<year>-<seq, 5 digits>
+  itemId          String
+  item            Item          @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  source          BookingSource @default(WEBSITE)
+  status          BookingStatus @default(PENDING)
+  startDate       DateTime      @db.Date
+  endDate         DateTime?     @db.Date // exclusive check-out date; null for single-day bookings
+  timeSlotId      String?
+  timeSlot        TimeSlot?     @relation(fields: [timeSlotId], references: [id], onDelete: SetNull)
+  routeId         String?
+  route           Route?        @relation(fields: [routeId], references: [id], onDelete: SetNull)
+  roundTrip       Boolean       @default(false)
+  pickupAddress   String?
+  pickupTime      String?       @db.VarChar(5)
+  quantity        Int           @default(1) // rooms, tickets, rides or vehicles
+  adults          Int           @default(1)
+  children        Int           @default(0)
+  customerName    String
+  customerPhone   String
+  phoneIsWhatsapp Boolean       @default(true)
+  customerEmail   String?
+  nationality     String?       @db.VarChar(2) // ISO 3166-1 alpha-2
+  notes           String?
+  internalNotes   String?
+  itemSnapshot    Json // { name: LT, categorySlug, bookingMode, priceUnit, route?, timeSlot? }
+  priceBreakdown  Json
+  totalPrice      Decimal       @db.Decimal(10, 2)
+  depositAmount   Decimal       @default(0) @db.Decimal(10, 2)
+  depositReceived Boolean       @default(false)
+  paymentMethod   PaymentMethod @default(CASH)
+  paymentStatus   PaymentStatus @default(UNPAID)
+  holdExpiresAt   DateTime?
+  confirmedAt     DateTime?
+  cancelledAt     DateTime?
+  payments        Payment[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([itemId, startDate, endDate])
+  @@index([status, holdExpiresAt])
+  @@index([createdAt])
+}
+
+model Payment {
+  id          String        @id @default(cuid())
+  bookingId   String
+  booking     Booking       @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  provider    PaymentMethod
+  amount      Decimal       @db.Decimal(10, 2)
+  status      PaymentStatus @default(UNPAID)
+  providerRef String?
+  raw         Json          @default("{}")
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([bookingId])
+  @@index([provider, providerRef])
+}
+
+// ──────────────────────── Reviews & contact ────────────────────────
+
+model Review {
+  id           String       @id @default(cuid())
+  name         String
+  country      String       @db.VarChar(2) // ISO 3166-1 alpha-2, shown as a flag
+  email        String? // never shown publicly
+  rating       Int // 1-5
+  comment      String
+  itemId       String?
+  item         Item?        @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  categoryId   String?
+  category     Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  status       ReviewStatus @default(PENDING)
+  featured     Boolean      @default(false)
+  reply        String?
+  repliedAt    DateTime?
+  ipHash       String?
+  internalNote String? // admin-only note, e.g. "sample review"
+  moderatedAt  DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@index([status, createdAt])
+  @@index([itemId])
+  @@index([categoryId])
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  contact   String // phone or email
+  message   String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([read, createdAt])
+}
