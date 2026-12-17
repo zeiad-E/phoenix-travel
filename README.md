@@ -38,6 +38,23 @@ Website for **Phoenix Travel (فونكس ترافل)**, a tourism company in Mar
    docker compose exec db psql -U phoenix -c "\l"
    ```
 
+4. Create the tables and load the starting content (from `backend/`):
+
+   ```bash
+   cd backend
+   npm install
+   npm run db:deploy
+   npm run db:seed
+   ```
+
+5. Create an admin account (you are asked for the password):
+
+   ```bash
+   npm run admin:create -- <username>
+   ```
+
+See [database/README.md](database/README.md) for migrations, snapshots, restores and backups.
+
 The backend and frontend services are added in later phases. This README is updated as they land.
 
 ## Documentation

@@ -1,0 +1,35 @@
+{
+  "name": "phoenix-travel-backend",
+  "version": "0.1.0",
+  "description": "Phoenix Travel REST API",
+  "main": "src/server.js",
+  "scripts": {
+    "postinstall": "prisma generate",
+    "db:generate": "prisma generate",
+    "db:migrate": "node scripts/db-migrate.js",
+    "db:deploy": "prisma migrate deploy",
+    "db:reset": "prisma migrate reset --force && npm run db:seed",
+    "db:seed": "node --env-file-if-exists=../.env src/db/seed/seed.js",
+    "db:snapshot": "node scripts/db-snapshot.js",
+    "db:studio": "prisma studio",
+    "admin:create": "node --env-file-if-exists=../.env scripts/create-admin.js"
+  },
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "bcryptjs": "3.0.3",
+    "dotenv": "18.0.10",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "prisma": "7.10.1"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "overrides": {
+    "effect": "3.22.6"
+  }
+}
