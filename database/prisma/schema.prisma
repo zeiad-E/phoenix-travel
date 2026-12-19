@@ -92,24 +92,25 @@ enum MediaKind {
 // ──────────────────────────── Admin ─────────────────────────────
 
 model AdminUser {
-  id           String         @id @default(cuid())
-  username     String         @unique
-  passwordHash String
-  lastLoginAt  DateTime?
-  sessions     AdminSession[]
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
+  id            String         @id @default(cuid())
+  username      String         @unique
+  passwordHash  String
+  lastLoginAt   DateTime?
+  refreshTokens RefreshToken[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 }
 
-// The cookie holds a random token; only its SHA-256 is stored here.
-model AdminSession {
+// Login returns a short-lived JWT access token (never stored) and a random refresh token.
+// Only the refresh token's SHA-256 is stored here. Each refresh replaces the row, logout
+// deletes it, and a password change deletes all of that admin's rows.
+model RefreshToken {
   id        String    @id @default(cuid())
   tokenHash String    @unique
   adminId   String
   admin     AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
 
   @@index([adminId])
   @@index([expiresAt])
@@ -117,50 +118,13 @@ model AdminSession {
 
 // ─────────────────────── Site configuration ───────────────────────
 
-// Languages are data, so adding one needs no schema change.
-model Language {
-  code       String   @id @db.VarChar(8) // "ar", "en"
-  name       String // English name, e.g. "Arabic"
-  nativeName String // e.g. "العربية"
-  dir        String   @default("ltr") @db.VarChar(3) // "rtl" | "ltr"
-  enabled    Boolean  @default(true)
-  isDefault  Boolean  @default(false)
-  sortOrder  Int      @default(0)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-}
-
-// Key/value settings: contact details, social links, WhatsApp, hold hours, payment methods.
+// Key/value settings the admin edits: contact details, social links, WhatsApp, hold hours,
+// payment methods. Interface text and page copy live in the frontend, not here.
 model Setting {
   key       String   @id
   value     Json
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-}
-
-// Editable static pages: home, about, contact, terms, privacy.
-model Page {
-  slug      String   @id
-  content   Json     @default("{}") // named sections, each LT
-  seo       Json     @default("{}") // { title: LT, description: LT }
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-}
-
-model HeroSlide {
-  id        String   @id @default(cuid())
-  title     Json     @default("{}") // LT
-  subtitle  Json     @default("{}") // LT
-  ctaLabel  Json     @default("{}") // LT
-  ctaHref   String?
-  mediaId   String
-  media     Media    @relation(fields: [mediaId], references: [id], onDelete: Restrict)
-  active    Boolean  @default(true)
-  sortOrder Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([active, sortOrder])
 }
 
 // ───────────────────────────── Media ─────────────────────────────
@@ -176,7 +140,6 @@ model Media {
   sizeBytes  Int?
   mime       String?
   alt        Json         @default("{}") // LT
-  heroSlides HeroSlide[]
   categories Category[]
   items      ItemMedia[]
   hotels     HotelMedia[]
@@ -439,7 +402,7 @@ model Payment {
   @@index([provider, providerRef])
 }
 
-// ──────────────────────── Reviews & contact ────────────────────────
+// ─────────────────────────── Reviews ───────────────────────────
 
 model Review {
   id           String       @id @default(cuid())
@@ -465,16 +428,4 @@ model Review {
   @@index([status, createdAt])
   @@index([itemId])
   @@index([categoryId])
-}
-
-model ContactMessage {
-  id        String   @id @default(cuid())
-  name      String
-  contact   String // phone or email
-  message   String
-  read      Boolean  @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([read, createdAt])
 }

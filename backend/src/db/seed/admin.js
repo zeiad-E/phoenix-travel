@@ -26,7 +26,7 @@ export async function ensureAdmin(prisma, username, password, { resetPassword = 
     await prisma.$transaction([
       prisma.adminUser.update({ where: { id: existing.id }, data: { passwordHash } }),
       // A new password signs the account out everywhere.
-      prisma.adminSession.deleteMany({ where: { adminId: existing.id } }),
+      prisma.refreshToken.deleteMany({ where: { adminId: existing.id } }),
     ]);
     return 'updated';
   }

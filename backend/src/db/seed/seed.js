@@ -1,8 +1,8 @@
 // Loads the site's starting content (REQUIREMENTS §13) into the database named by DATABASE_URL.
 // Run with `npm run db:seed` (or `npm run db:reset` for a clean start). Safe to run again:
-// - Base data (languages, settings, the fixed pages) is ensured on every run: anything
-//   missing is created, nothing existing is changed.
-// - Starter content (categories, items, photos, hero slides, sample reviews) is loaded
+// - Base data (settings) is ensured on every run: anything missing is created,
+//   nothing existing is changed.
+// - Starter content (categories, items, photos, sample reviews) is loaded
 //   only once per database. After that the dashboard owns it, so a later run never
 //   brings back something the admin deleted.
 import { copyFile, mkdir, readFile } from 'node:fs/promises';
@@ -10,12 +10,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { prisma } from '../prisma.js';
 import { ensureAdmin } from './admin.js';
-import { languages } from './data/languages.js';
 import { settings } from './data/settings.js';
 import { categories } from './data/categories.js';
 import { items } from './data/items.js';
-import { pages } from './data/pages.js';
-import { slides } from './data/slides.js';
 import { reviews, SAMPLE_NOTE } from './data/reviews.js';
 
 const backendDir = fileURLToPath(new URL('../../../', import.meta.url));
@@ -90,14 +87,8 @@ async function seedItem(item, categoryId) {
 }
 
 async function seedBase() {
-  for (const language of languages) {
-    await createIfMissing('language', { code: language.code }, language);
-  }
   for (const [key, value] of Object.entries(settings)) {
     await createIfMissing('setting', { key }, { key, value });
-  }
-  for (const page of pages) {
-    await createIfMissing('page', { slug: page.slug }, page);
   }
 }
 
@@ -111,12 +102,6 @@ async function seedStarterContent() {
 
   for (const item of items) {
     await seedItem(item, categoryIds[item.category]);
-  }
-
-  for (const [i, { media, ...slide }] of slides.entries()) {
-    const id = `seed_slide_${i + 1}`;
-    const mediaId = await seedImage(media, slide.title);
-    await createIfMissing('heroSlide', { id }, { ...slide, id, mediaId, sortOrder: i });
   }
 
   if (process.env.NODE_ENV === 'production') {

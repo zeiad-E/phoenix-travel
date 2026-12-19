@@ -49,7 +49,7 @@ Docker does this automatically when the backend container starts. Then load the 
 npm run db:seed
 ```
 
-The seed is safe to run again. Languages, settings and the fixed pages are created if missing, and existing ones are never changed. The starter catalogue (categories, items, photos, hero slides) is loaded only once per database, so a later run never brings back something an admin deleted. Sample reviews are development data and are skipped when `NODE_ENV=production`.
+The seed is safe to run again. Settings are created if missing, and existing ones are never changed. The starter catalogue (categories, items, photos) is loaded only once per database, so a later run never brings back something an admin deleted. Sample reviews are development data and are skipped when `NODE_ENV=production`.
 
 ## Restore from schema.sql
 

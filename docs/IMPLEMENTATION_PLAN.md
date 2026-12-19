@@ -26,10 +26,11 @@
 - **Money:** EGP only (`PAY-06`). Stored as `Decimal(10,2)`. No floats in price maths: use integer piastres or Prisma `Decimal` in calculations.
 - **Dates:** booking dates are calendar dates (`@db.Date`, `YYYY-MM-DD`) in the **Africa/Cairo** day. Ranges are **[start, end)**: the check-out date is not a booked night.
 - **Timestamps:** `DateTime` columns hold UTC. The pg pool pins every session to `TimeZone=UTC`, so raw SQL may compare them with `now()`. SQL never uses `CURRENT_DATE` for a booking date; the backend's `cairoToday()` decides it.
-- **Translatable content:** stored as JSONB `LocalizedText = { "ar": "…", "en": "…" }` (one key per language code). Adding a language means no schema change (`I18N-03`). The public API resolves text to the requested language with fallback to `en` (`I18N-06`).
+- **Translatable content:** interface text (labels, buttons, menus) and the static page copy live in the frontend dictionaries `ar.json` / `en.json` (decisions D1, D3). Text the admin types is stored as JSONB `LocalizedText = { "ar": "…", "en": "…" }`. The language list is config (`SUPPORTED_LANGS` in the backend, `i18n/config.js` in the frontend), so adding a language needs no schema change (`I18N-03`). The public API resolves text to the requested language with fallback to `en` (`I18N-06`).
 - **Locales:** `ar` (RTL) and `en` (LTR). The root URL picks the locale from the cookie, then Accept-Language, then `en`. The dashboard defaults to `ar`.
 - **Booking hold:** default `24` hours (setting `booking.holdHours`) (`BKG-02`).
 - **Admin URL:** hidden path from env `ADMIN_PATH`. The internal `/admin` route returns 404 when reached directly (`ADM-01`).
+- **Admin auth:** JWT access token (HS256, `JWT_ACCESS_SECRET`, 15 min) plus an opaque refresh token (7 days) whose SHA-256 is the only thing stored (`RefreshToken`). Both travel in `httpOnly` cookies (decision D2).
 - **Uploads:** images up to `10 MB` (converted to WebP variants 480/960/1600 px). Videos up to `100 MB` (MP4/WebM), or a YouTube/Vimeo URL instead.
 - **Motion:** every animation respects `prefers-reduced-motion`.
 - **Accessibility:** WCAG 2.1 AA basics (`NFR-30`).
@@ -116,6 +117,8 @@ phoenix-travel/
 
 ## Data Model (Prisma) — decided
 
+Revised on 2026-12-19 (REQUIREMENTS §16.2): no `Language`, `Page`, `HeroSlide` or `ContactMessage` tables, and `AdminSession` became `RefreshToken`.
+
 All ids are `String @id @default(cuid())` unless noted. All tables have `createdAt` and `updatedAt`. `LT` means a `Json` column holding `LocalizedText`.
 
 **Enums**
@@ -134,11 +137,8 @@ All ids are `String @id @default(cuid())` unless noted. All tables have `created
 | Model | Key fields | Notes |
 |---|---|---|
 | `AdminUser` | `username @unique`, `passwordHash`, `lastLoginAt?` | bcrypt cost 12 (`USR-03`) |
-| `AdminSession` | `tokenHash @unique`, `adminId`, `expiresAt` | Cookie holds a random token; the DB stores its SHA-256. 7-day expiry. |
-| `Language` | `code @id` (`ar`,`en`), `name`, `nativeName`, `dir` (`rtl`/`ltr`), `enabled`, `isDefault`, `sortOrder` | Data-driven languages (`I18N-03`) |
+| `RefreshToken` | `tokenHash @unique`, `adminId`, `expiresAt` | SHA-256 of the refresh token. Rotated on every refresh, deleted on logout, all deleted on a password change. 7-day expiry. |
 | `Setting` | `key @id`, `value Json` | Contact info, social links, WhatsApp, hold hours, payment methods (`ADM-41`) |
-| `Page` | `slug @id` (`home`,`about`,`contact`,`terms`,`privacy`), `content Json`, `seo Json` | `content` = named sections, each `LT` (`ABT-02`, `CNT-02`) |
-| `HeroSlide` | `title LT`, `subtitle LT`, `ctaLabel LT`, `ctaHref`, `mediaId`, `active`, `sortOrder` | `HOME-01` |
 | `Media` | `kind`, `path` or `url`, `variants Json` ({480,960,1600}), `width`, `height`, `sizeBytes`, `alt LT`, `mime` | `ADM-42` |
 | `Category` | `slug @unique`, `bookingMode`, `name LT`, `summary LT`, `description LT`, `coverMediaId?`, `icon?`, `active`, `sortOrder`, `policy LT`, `depositType`, `depositValue Decimal?`, `seo Json` | `SVC-01..03`, `BKG-06` |
 | `Hotel` | `slug @unique`, `name LT`, `description LT`, `address LT`, `lat?`, `lng?`, `stars?`, `facilities Json`, `active`, `sortOrder` + `HotelMedia` join | `HTL-00` |
@@ -150,7 +150,6 @@ All ids are `String @id @default(cuid())` unless noted. All tables have `created
 | `Booking` | `seq Int @unique @default(autoincrement())`, `reference @unique` (`PX-2027-00042`), `itemId`, `source`, `status`, `startDate Date`, `endDate Date?`, `timeSlotId?`, `routeId?`, `roundTrip`, `pickupAddress?`, `pickupTime?`, `quantity Int @default(1)`, `adults Int`, `children Int`, `customerName`, `customerPhone`, `phoneIsWhatsapp`, `customerEmail?`, `nationality?`, `notes?`, `internalNotes?`, `itemSnapshot Json` (name LT, category, mode, unit), `priceBreakdown Json`, `totalPrice Decimal`, `depositAmount Decimal`, `depositReceived Boolean`, `paymentMethod`, `paymentStatus`, `holdExpiresAt?`, `confirmedAt?`, `cancelledAt?` | `@@index([itemId, startDate, endDate])`, `@@index([status, holdExpiresAt])` |
 | `Payment` | `bookingId`, `provider`, `amount`, `status`, `providerRef?`, `raw Json` | Ready for Paymob/Fawry (`PAY-03`) |
 | `Review` | `name`, `country` (ISO-2), `email?`, `rating Int` (1–5), `comment`, `itemId?`, `categoryId?`, `status`, `featured`, `reply?`, `repliedAt?`, `ipHash`, `moderatedAt?` | `REV-*` |
-| `ContactMessage` | `name`, `contact`, `message`, `read Boolean` | `CNT-03` |
 
 **Availability rule (decided).**
 - A booking **holds inventory** when `status = CONFIRMED`, or when `status = PENDING AND holdExpiresAt > now()`.
@@ -173,13 +172,13 @@ All ids are `String @id @default(cuid())` unless noted. All tables have `created
 | **P0** | Repository & tooling | Public GitHub repo, folders, Compose with Postgres, env files | NFR-40 |
 | **P1** | Database | Full schema, migrations, SQL snapshot, restore docs, seed data | §13, all data reqs |
 | **P2** | Backend foundation | Express MVC skeleton, pool, errors, i18n resolver, Swagger, tests, Docker | NFR-20/21, I18N-06 |
-| **P3** | Admin auth | Login/logout/session, admin accounts CRUD, rate limiting | USR-02/03, ADM-01/02/05 |
-| **P4** | Catalog API | Languages, settings, pages, slides, categories, hotels, items, routes, slots, price rules, blocks, media upload | SVC-*, HTL-*, APT-*, TRN-*, YCH-*, SAF-*, WTR-*, AQP-*, ADM-10..13, 40..42 |
+| **P3** | Admin auth | JWT login/refresh/logout, admin accounts CRUD, rate limiting | USR-02/03, ADM-01/02/05 |
+| **P4** | Catalog API | Settings, categories, hotels, items, routes, slots, price rules, blocks, media upload | SVC-*, HTL-*, APT-*, TRN-*, YCH-*, SAF-*, WTR-*, AQP-*, ADM-10..13, 40..42 |
 | **P5** | Booking engine | Availability, pricing, quote, booking (locked), holds and expiry, admin bookings, calendar, payments registry | BKG-*, PAY-*, ADM-20..24 |
-| **P6** | Reviews, contact, reports | Review submit + moderation, contact inbox, counters, reports, CSV | REV-*, CNT-03, ADM-30/43/51, RPT-* |
+| **P6** | Reviews, reports | Review submit + moderation, counters, reports, CSV | REV-*, ADM-30/51, RPT-* |
 | **P7** | Frontend foundation | Next app, `/ar` `/en`, proxy, dictionaries, design system, layout, motion toolkit, API client | I18N-*, GLB-*, BRD-* |
 | **P8** | Public site | Home, services, listings, item pages, booking flow, reviews, about, contact, legal, SEO | HOME-*, SVCP-*, ABT-*, CNT-*, NFR-10..12 |
-| **P9** | Dashboard UI | Hidden login, shell, overview, bookings, calendar, catalog editors, reviews, pages, settings, admins, messages, reports | ADM-*, RPT-* |
+| **P9** | Dashboard UI | Hidden login, shell, overview, bookings, calendar, catalog editors, reviews, settings, admins, reports | ADM-*, RPT-* |
 | **P10** | Docker, QA & release | All-in-Docker, e2e smoke, performance/a11y/security pass, CI, README, `v1.0.0` | NFR-* |
 
 **Order:** P0 → P1 → P2 → P3 → P4 → P5 → P6 finishes the API, with docs written alongside each endpoint. P7 → P8 → P9 build the UI on that finished API. P10 hardens and releases.
@@ -209,7 +208,7 @@ All ids are `String @id @default(cuid())` unless noted. All tables have `created
   - `DB_POOL_MAX=10`
   - `BACKEND_PORT=4000`, `FRONTEND_PORT=3000`
   - `FRONTEND_ORIGIN=http://localhost:3000`, `API_INTERNAL_URL=http://localhost:4000`
-  - `SESSION_SECRET=change-me-32-chars-min`, `ADMIN_PATH=control-change-me`
+  - `JWT_ACCESS_SECRET=change-me-32-chars-min`, `ADMIN_PATH=control-change-me`
   - `UPLOAD_DIR=./uploads`
   - `PAYMOB_API_KEY=`, `PAYMOB_INTEGRATION_ID=`, `PAYMOB_HMAC_SECRET=`, `FAWRY_MERCHANT_CODE=`, `FAWRY_SECURITY_KEY=` (empty means disabled)
 - [ ] `docker-compose.yml` with service `db` (`postgres:17-alpine`, named volume `pgdata`, healthcheck `pg_isready`, mounts `database/docker-init` to `/docker-entrypoint-initdb.d`). `backend` and `frontend` services come in P2/P7.
@@ -248,9 +247,8 @@ All ids are `String @id @default(cuid())` unless noted. All tables have `created
 ### Task P1-T3: Seed data
 **Files:** `backend/src/db/seed/seed.js`, `backend/src/db/seed/data/*.js`, `backend/src/db/seed/assets/*`, `backend/scripts/create-admin.js`.
 
-**Produces:** a dev database matching REQUIREMENTS §13. The seed is safe to re-run. Base data (languages, settings, fixed pages) is created when missing and never overwritten. Starter content (categories, items, media, slides, sample reviews) loads once per database, guarded by the setting `system.starterContentSeededAt`, so a re-run never restores something an admin deleted.
+**Produces:** a dev database matching REQUIREMENTS §13. The seed is safe to re-run. Base data (settings) is created when missing and never overwritten. Starter content (categories, items, media, sample reviews) loads once per database, guarded by the setting `system.starterContentSeededAt`, so a re-run never restores something an admin deleted.
 
-- [ ] Languages: `en` (default, ltr), `ar` (rtl), both enabled.
 - [ ] Settings:
   - `contact.phone` = `+201112404347`, `contact.whatsapp` = `+201112404347`
   - `contact.email` = `""`, `contact.address` = LT placeholder, `contact.map` = Marsa Matrouh centre (31.3543, 27.2373)
@@ -274,12 +272,11 @@ All ids are `String @id @default(cuid())` unless noted. All tables have `created
   - 1 safari (19:00 slot, adult 900 / child 600). Its included list comes from the flyer (transport, camp entry, beach buggy, abu-mardam Bedouin dinner, tea and zarda, tents, fire show, Africano show, kids' clown).
   - 3 water games: parasailing, water car, rotating ride (`PER_RIDE`).
   - 1 aqua park (Wawa Land, `PER_TICKET`, adult/child).
-- [ ] Hero slides: 5 (sea, yacht, safari, apartments, aqua park). They use marketing images placed in `assets/marketing/` (BRD-04); source and licence are noted in `assets/CREDITS.md`.
-- [ ] Pages: `home` (overview, why-Matrouh), `about`, `contact`, `terms`, `privacy`. Starting AR/EN copy is written from REQUIREMENTS §1 and §4.3.
+- [ ] Hero slide and page copy (home overview, why-Matrouh, about, contact, terms, privacy) is kept in `docs/content/` as starting copy for the static frontend (P8), not seeded (decision D3).
 - [ ] Media: download the selected Drive photos (logo PNG, 4–6 per apartment, safari, aqua park, water games) into `assets/drive/`. The seed copies them through the media pipeline (P4-T5) **or**, before P4, as plain files with `variants` = original.
 - [ ] 6 sample approved reviews (marked as samples in `internalNote`, deletable) and 2 pending.
 - [ ] `create-admin.js`: `node scripts/create-admin.js <username>` prompts for a password and upserts an `AdminUser`. Also used by the seed when `SEED_ADMIN_USERNAME` / `SEED_ADMIN_PASSWORD` env vars are set.
-- [ ] **Verify:** `npm run db:reset` (it runs the seed) finishes. `npm run db:studio` shows 7 categories, 14 items and 2 languages.
+- [ ] **Verify:** `npm run db:reset` (it runs the seed) finishes. `npm run db:studio` shows 7 categories and 14 items.
 - [ ] Commit, push branch `phase/1-database`, open PR.
 
 ---
@@ -290,11 +287,11 @@ All ids are `String @id @default(cuid())` unless noted. All tables have `created
 **Files:** `src/server.js`, `src/app.js`, `src/config/env.js`, `src/db/prisma.js`, `src/routes/index.js`, `src/routes/public/health.routes.js`, `src/controllers/health.controller.js`, `src/middlewares/{errors.js,notFound.js,validate.js,lang.js,rateLimit.js}`, `src/utils/httpError.js`, `tests/integration/health.test.js`, `vitest.config.js`, `tests/setup/db.js`.
 
 **Produces:**
-- `createApp() -> express.Application` from `app.js`. It installs helmet, CORS (`FRONTEND_ORIGIN`, credentials), `express.json({ limit: '1mb' })`, cookie parsing, the `lang` middleware, `/uploads` static, routes under `/api/v1`, `/api/docs`, then 404 and errors.
+- `createApp() -> express.Application` from `app.js`. It installs helmet, CORS (`FRONTEND_ORIGIN`, credentials), `express.json({ limit: '1mb' })`, cookie parsing (`cookie-parser`), the `lang` middleware, `/uploads` static, routes under `/api/v1`, `/api/docs`, then 404 and errors.
 - `prisma` singleton in `db/prisma.js` (already created in P1; P2 switches it to the validated env): a `pg.Pool` with `max = DB_POOL_MAX`, `idleTimeoutMillis 30000`, `connectionTimeoutMillis 5000`, a 15 s statement timeout and `options: '-c TimeZone=UTC'`, passed to `new PrismaPg(pool, { disposeExternalPool: true })` so `$disconnect()` closes the pool.
 - `class HttpError extends Error { constructor(status, code, message, details) }` plus helpers `badRequest`, `unauthorized`, `notFound`, `conflict`, `unprocessable`, `tooLarge`.
 - `validate({ body?, query?, params? })` middleware runs zod schemas and puts parsed values on `req.valid`. Failures return `400 VALIDATION_FAILED` with field details.
-- `lang` middleware sets `req.lang` from `?lang=`, then `Accept-Language`, then `en`, limited to enabled languages (cached for 60 s).
+- `lang` middleware sets `req.lang` from `?lang=`, then `Accept-Language`, then `en`, limited to `SUPPORTED_LANGS` (`['en','ar']`, in `config/env.js`).
 - `server.js` loads env, calls `createApp()`, `listen(BACKEND_PORT)`, and on SIGTERM/SIGINT closes the server and runs `prisma.$disconnect()`.
 
 - [ ] Test `GET /api/v1/health → 200 { status: 'ok', db: 'ok' }` (runs `SELECT 1`). Test unknown route → `404 NOT_FOUND` in the error shape. Test a thrown `HttpError(409,'X')` → `409 { error: { code: 'X' } }`. A non-HttpError → `500 INTERNAL_ERROR`, with no stack trace in production. Test `db session is UTC` (`current_setting('TimeZone') = 'UTC'`).
@@ -306,7 +303,7 @@ All ids are `String @id @default(cuid())` unless noted. All tables have `created
 
 **Produces:**
 - `localize(lt, lang, fallback = 'en') -> string`: returns `lt[lang]`; if that is empty, `lt[fallback]`; otherwise the first non-empty value; otherwise `''`.
-- `localizedSchema(requiredLocales = ['en','ar'])`: a zod schema for LT input. Non-empty strings are required for the given locales; extra known locales are allowed.
+- `localizedSchema(requiredLocales = SUPPORTED_LANGS)`: a zod schema for LT input. Non-empty strings are required for the given locales; extra known locales are allowed.
 - `cairoToday() -> 'YYYY-MM-DD'`, `parseDateOnly(s) -> Date (UTC midnight)`, `eachNight(start, end) -> string[]`, `nightsBetween(start, end) -> number`, `rangesOverlap(aStart, aEnd, bStart, bEnd) -> boolean` (half-open).
 - `money(n) -> Prisma.Decimal`, `sumMoney([...])`, `formatEGP(decimal) -> '1,250.00'`.
 - [ ] Unit tests:
@@ -321,9 +318,9 @@ All ids are `String @id @default(cuid())` unless noted. All tables have `created
 ### Task P2-T3: API docs infrastructure + Docker
 **Files:** `backend/docs/openapi.yaml`, `src/routes/docs.routes.js`, `tests/integration/openapi-coverage.test.js`, `backend/Dockerfile`, `.dockerignore`, `docker-compose.yml` (add `backend`), `docs/API.md`.
 
-- [ ] `openapi.yaml` (OpenAPI 3.1): info, servers, the `cookieAuth` security scheme, shared components (`Error`, `PageMeta`, `LocalizedText`), and the health path. Served with `swagger-ui-express` at `/api/docs` (and the raw file at `/api/docs/openapi.yaml`).
+- [ ] `openapi.yaml` (OpenAPI 3.1): info, servers, the `adminAuth` security scheme (JWT in the `px_at` cookie, or `Authorization: Bearer`), shared components (`Error`, `PageMeta`, `LocalizedText`), and the health path. Served with `swagger-ui-express` at `/api/docs` (and the raw file at `/api/docs/openapi.yaml`).
 - [ ] **Coverage test:** walk the Express router stack and collect every `METHOD /api/v1/...` route. Assert that each one exists in `openapi.yaml`, with Express `:id` mapped to OpenAPI `{id}`. Every later phase keeps this test green.
-- [ ] `docs/API.md`: base URL, languages (`?lang`), auth (cookie, login flow), error codes table, pagination, and a link to Swagger.
+- [ ] `docs/API.md`: base URL, languages (`?lang`), auth (JWT access + refresh tokens, login/refresh/logout flow), error codes table, pagination, and a link to Swagger.
 - [ ] Dockerfile: multi-stage `node:22-alpine`. Build context = **repo root** (it needs `database/prisma`). Steps: `npm ci`, `prisma generate`, and at start `prisma migrate deploy && node src/server.js`. Uploads go to a named volume.
 - [ ] Compose `backend` service: `depends_on: db (healthy)`, `env_file: .env`, `DATABASE_URL` pointing at host `db`.
 - [ ] **Verify:** `docker compose up -d --build backend`, then `curl localhost:4000/api/v1/health` returns `ok`, and `localhost:4000/api/docs` renders.
@@ -333,30 +330,41 @@ All ids are `String @id @default(cuid())` unless noted. All tables have `created
 
 ## P3 — Admin Authentication & Accounts
 
-### Task P3-T1: Login, logout, me
-**Files:** `src/models/adminUser.model.js`, `src/models/adminSession.model.js`, `src/services/auth.service.js`, `src/controllers/admin/auth.controller.js`, `src/routes/admin/auth.routes.js`, `src/middlewares/requireAdmin.js`, `src/validators/auth.validators.js`, `src/views/admin.view.js`, `tests/integration/auth.test.js`.
+### Task P3-T1: Login, refresh, logout, me (JWT)
+**Files:** `src/models/adminUser.model.js`, `src/models/refreshToken.model.js`, `src/services/auth.service.js`, `src/utils/tokens.js`, `src/controllers/admin/auth.controller.js`, `src/routes/admin/auth.routes.js`, `src/middlewares/requireAdmin.js`, `src/validators/auth.validators.js`, `src/views/admin.view.js`, `tests/integration/auth.test.js`.
 
 **Produces:**
-- `auth.service.login(username, password) -> { token, admin }`: bcrypt compare (constant-time path even for an unknown user), creates a session (7 days), updates `lastLoginAt`.
-- `auth.service.logout(token)`
-- `auth.service.resolveSession(token) -> admin | null`: expired sessions are deleted.
-- `requireAdmin` middleware: reads cookie `px_admin`, sets `req.admin`, otherwise `401 UNAUTHENTICATED`.
-- Cookie: `httpOnly`, `sameSite: 'lax'`, `secure` in production, `path: '/'`, `maxAge` 7 days.
+- `tokens.signAccess(admin) -> string`: JWT HS256 (`jsonwebtoken`), payload `{ sub: admin.id, username }`, `expiresIn` `ACCESS_TOKEN_TTL` (default `15m`), secret `JWT_ACCESS_SECRET` (min 32 chars, checked at start).
+- `tokens.verifyAccess(token) -> { sub, username } | null`.
+- `tokens.newRefreshToken() -> { token, tokenHash }`: 32 random bytes (base64url); `tokenHash` = SHA-256 hex.
+- `auth.service.login(username, password) -> { accessToken, refreshToken, admin }`: bcrypt compare (constant-time path even for an unknown user), stores a `RefreshToken` row (`REFRESH_TOKEN_DAYS`, default 7), updates `lastLoginAt`.
+- `auth.service.refresh(refreshToken) -> { accessToken, refreshToken, admin }`: finds the row by hash; missing or expired → `401 INVALID_REFRESH_TOKEN`. Otherwise deletes that row and creates a new one in one transaction (rotation).
+- `auth.service.logout(refreshToken)`: deletes the row; unknown tokens are ignored.
+- `requireAdmin` middleware: takes the access token from `Authorization: Bearer` or the `px_at` cookie, verifies it, and loads the admin (so a deleted admin is locked out at once). Sets `req.admin`, otherwise `401 UNAUTHENTICATED`.
+- Cookies, all `httpOnly`, `sameSite: 'lax'`, `secure` in production:
+  - `px_at`: the access token, `path: '/'`, `maxAge` 15 min.
+  - `px_rt`: the refresh token, `path: '/api/v1/admin/auth'` (so it is only sent to login/refresh/logout), `maxAge` 7 days.
 - Routes:
-  - `POST /api/v1/admin/auth/login`, rate-limited to 5 per 15 min per IP+username (`429 TOO_MANY_ATTEMPTS`)
-  - `POST /api/v1/admin/auth/logout`
+  - `POST /api/v1/admin/auth/login`, rate-limited to 5 per 15 min per IP+username (`429 TOO_MANY_ATTEMPTS`). Sets both cookies and also returns `{ admin, accessToken, expiresIn }` for API clients and Swagger.
+  - `POST /api/v1/admin/auth/refresh`: reads `px_rt`, sets both cookies again.
+  - `POST /api/v1/admin/auth/logout`: deletes the refresh row and clears both cookies.
   - `GET /api/v1/admin/auth/me`
+- The dashboard (P9) calls `refresh` when an admin request returns 401, then retries once; if refresh fails it goes to the login page.
+- A job (with the hold-expiry job in P5-T3) deletes expired `RefreshToken` rows.
 - [ ] Tests:
-  - `login with correct password sets cookie and returns admin without passwordHash`
+  - `login with correct password sets both cookies and returns admin without passwordHash`
   - `wrong password → 401 INVALID_CREDENTIALS (same message as unknown user)`
   - `6th attempt → 429`
-  - `me without cookie → 401`
-  - `logout invalidates session`
-  - `expired session → 401`
-- [ ] Mutating admin routes accept only `application/json` or `multipart/form-data`. With the SameSite=Lax cookie, that is the CSRF defence. Test: `form-urlencoded POST to admin route → 415`.
+  - `me without token → 401`; `me with Bearer token → 200`; `me with expired access token → 401`
+  - `refresh rotates: new cookie works, the old refresh token → 401`
+  - `logout: refresh token no longer works`
+  - `deleted admin's access token → 401`
+- [ ] Mutating admin routes accept only `application/json` or `multipart/form-data`. With SameSite=Lax cookies, that is the CSRF defence. Test: `form-urlencoded POST to admin route → 415`.
 - [ ] Document the paths in OpenAPI. Commit.
 
 ### Task P3-T2: Admin accounts CRUD
+Any logged-in admin can create another admin (ADM-05).
+
 **Files:** `src/services/adminUser.service.js`, `src/controllers/admin/adminUsers.controller.js`, `src/routes/admin/adminUsers.routes.js`, `tests/integration/adminUsers.test.js`.
 
 - Routes:
@@ -369,7 +377,7 @@ All ids are `String @id @default(cuid())` unless noted. All tables have `created
   - `duplicate username → 409 USERNAME_TAKEN`
   - `cannot delete yourself → 422`
   - `cannot delete last admin → 422 LAST_ADMIN`
-  - `changing password logs out that admin's other sessions`
+  - `changing password deletes that admin's refresh tokens`
 - [ ] OpenAPI. Commit, push `phase/3-auth`, PR.
 
 ---
@@ -380,23 +388,15 @@ Every resource follows the same pattern: `models/x.model.js` → `services/x.ser
 
 **Public views** localize every LT with `req.lang` and show only `active`, non-archived records. **Admin views** return raw LT objects and everything.
 
-### Task P4-T1: Languages, settings, pages, hero slides
-- Public routes:
-  - `GET /languages`
-  - `GET /settings/public` (contact, social with **empty values removed** (CNT-04), whatsapp, enabled payment methods, brand)
-  - `GET /pages/:slug`
-  - `GET /hero-slides`
-- Admin routes:
-  - `GET|POST /admin/languages`, `PATCH /admin/languages/:code`
-  - `GET|PUT /admin/settings` (allow-list of keys, each with its own zod schema)
-  - `GET|PUT /admin/pages/:slug`
-  - `GET|POST /admin/hero-slides`, `PATCH|DELETE /admin/hero-slides/:id`, `PUT /admin/hero-slides/order` (`{ ids: [] }`)
+### Task P4-T1: Settings
+Languages, pages and hero slides are frontend config and static content (decisions D1, D3), so they have no API.
+- Public route `GET /settings/public` (contact, social with **empty values removed** (CNT-04), whatsapp, map, hours, enabled payment methods, brand).
+- Admin routes `GET|PUT /admin/settings` (allow-list of keys, each with its own zod schema).
 - [ ] Tests:
   - `public settings omit empty social links`
-  - `page localized to ar with en fallback`
-  - `cannot disable default language → 422`
+  - `public settings localize LT values`
   - `unknown setting key → 400`
-  - `reorder slides persists order`
+  - `invalid whatsapp number → 400`
 - [ ] Commit.
 
 ### Task P4-T2: Categories
@@ -589,7 +589,7 @@ Every resource follows the same pattern: `models/x.model.js` → `services/x.ser
 
 ---
 
-## P6 — Reviews, Contact, Dashboard Counters, Reports
+## P6 — Reviews, Dashboard Counters, Reports
 
 ### Task P6-T1: Reviews
 - Public routes:
@@ -609,12 +609,10 @@ Every resource follows the same pattern: `models/x.model.js` → `services/x.ser
   - `4th review same IP same day → 429`
 - [ ] Commit.
 
-### Task P6-T2: Contact messages + dashboard counters
-- Public route `POST /contact` (rate-limited, honeypot).
-- Admin routes:
-  - `GET /admin/messages`, `PATCH /admin/messages/:id` (`{ read }`), `DELETE /admin/messages/:id`
-  - `GET /admin/dashboard/counters` → `{ pendingBookings, pendingReviews, unreadMessages, todayStarts, upcoming7Days }` (ADM-51, RPT-03)
-- [ ] Tests: `counters reflect data`; `message flow`. Commit.
+### Task P6-T2: Dashboard counters
+There is no contact form: visitors use WhatsApp (decision D4).
+- Admin route `GET /admin/dashboard/counters` → `{ pendingBookings, pendingReviews, todayStarts, upcoming7Days }` (ADM-51, RPT-03)
+- [ ] Test: `counters reflect data`. Commit.
 
 ### Task P6-T3: Reports + CSV export
 - Admin routes:
@@ -678,18 +676,18 @@ Every page:
 - is server-rendered with `generateMetadata` (title, description, canonical, `hreflang` alternates, OG image);
 - shows a loading skeleton and an error boundary;
 - works at 360 px wide;
-- uses only dictionary strings for its own labels; content comes from the API.
+- uses only dictionary strings for its own labels and static copy; catalog content, reviews and settings come from the API.
 
 ### Task P8-T1: Home page (HOME-01..08)
 `components/home/`:
-- `HeroSlider`: fullscreen; auto-advance 6 s; pauses on hover/focus; swipe on touch; Ken Burns zoom; text reveal per slide; dots and arrows mirrored in RTL; first image `priority`.
+- `HeroSlider`: static slides from `content/home-slides.js` (starting copy in `docs/content/home-slides.js`, images moved to `public/`); fullscreen; auto-advance 6 s; pauses on hover/focus; swipe on touch; Ken Burns zoom; text reveal per slide; dots and arrows mirrored in RTL; first image `priority`.
 - `Overview` (scroll reveal)
 - `ServicesGrid` (category cards with hover lift and tilt; each links to its listing)
 - `Featured` (featured items rail)
 - `WhyMatrouh` (pinned scroll story: 3 beats, background parallax)
 - `Testimonials` (marquee of approved reviews + average stars → /reviews)
-- `ContactStrip` (WhatsApp / call / contact buttons with the `Magnetic` effect)
-- [ ] **Verify:** content edited in the dashboard API (e.g. a slide title) appears after revalidate; LCP < 2.5 s on simulated 4G (Lighthouse mobile). Commit.
+- `ContactStrip` (WhatsApp / call buttons with the `Magnetic` effect)
+- [ ] **Verify:** an item featured in the dashboard appears in the rail after revalidate; LCP < 2.5 s on simulated 4G (Lighthouse mobile). Commit.
 
 ### Task P8-T2: Services, category listings, hotel pages
 - `/[lang]/services`: all active categories.
@@ -718,7 +716,8 @@ Every page:
 
 ### Task P8-T5: Reviews, About, Contact, legal, SEO plumbing
 - `/[lang]/reviews`: summary (average + distribution), list with country flags and paging, "Write a review" form (stars input, honeypot). After submit: "Thanks, your review will appear after approval."
-- `/[lang]/about` and `/[lang]/contact` (content from the API, map, socials hidden when empty, contact form), `/[lang]/terms`, `/[lang]/privacy`.
+- `/[lang]/about`, `/[lang]/terms`, `/[lang]/privacy`: static copy from the dictionaries (starting copy in `docs/content/pages.js`).
+- `/[lang]/contact`: static copy, plus phone, WhatsApp button, map and socials from `GET /settings/public` (socials hidden when empty). No contact form (decision D4).
 - `app/sitemap.js` (every page × locale, with alternates), `app/robots.js` (disallow the admin), JSON-LD `TravelAgency` + `AggregateRating` in the layout.
 - [ ] Commit, push `phase/8-public-site`, PR.
 
@@ -729,9 +728,9 @@ Every page:
 All pages are under `app/[lang]/admin/`, reached only through `/{lang}/{ADMIN_PATH}`, `noindex`, Arabic by default (ADM-03), and usable on a phone (ADM-04). A `requireAdmin` layout calls `GET /admin/auth/me` server-side and redirects to login on 401.
 
 ### Task P9-T1: Login + shell + overview
-- Login page (username + password, error states, 429 message).
+- Login page (username + password, error states, 429 message). `lib/api/client.js` gets a 401 handler: call `POST /admin/auth/refresh` once, retry, else go to login.
 - Shell: sidebar (collapses to a bottom bar on mobile) with badges from `/admin/dashboard/counters`, a language toggle and logout.
-- Overview: KPI cards (pending bookings, today's starts, next 7 days, pending reviews, unread messages) and the latest 10 bookings.
+- Overview: KPI cards (pending bookings, today's starts, next 7 days, pending reviews) and the latest 10 bookings.
 - [ ] Commit.
 
 ### Task P9-T2: Bookings + calendar
@@ -741,7 +740,7 @@ All pages are under `app/[lang]/admin/`, reached only through `/{lang}/{ADMIN_PA
 - [ ] Commit.
 
 ### Task P9-T3: Catalog editors
-- Categories list and editor: booking mode chosen at create, locked afterwards; `LocalizedInput` tabs per enabled language; policy and deposit.
+- Categories list and editor: booking mode chosen at create, locked afterwards; `LocalizedInput` tabs per supported language; policy and deposit.
 - Hotels editor (map pin picker).
 - Items editor with mode-aware sections:
   - details fields from `detailsSchemaFor(mode)`
@@ -759,11 +758,10 @@ All pages are under `app/[lang]/admin/`, reached only through `/{lang}/{ADMIN_PA
 - Media library: grid, upload (progress, size limits stated), alt text, delete with in-use guard.
 - [ ] Commit.
 
-### Task P9-T4: Reviews, content, settings, admins, messages, reports
+### Task P9-T4: Reviews, settings, admins, reports
 - Reviews moderation queue (Pending tab first): approve, reject, feature, reply, edit.
-- Pages editor (home sections, about, contact, terms, privacy) and hero slides (reorder, image, CTA).
-- Settings: contact, socials, WhatsApp, map pin, hold hours, payment methods (Paymob/Fawry shown as "not configured" until env keys exist), languages (enable/disable, default).
-- Admin accounts (create, change password, delete) and the messages inbox.
+- Settings: contact, socials, WhatsApp, map pin, hold hours, payment methods (Paymob/Fawry shown as "not configured" until env keys exist).
+- Admin accounts (create, change password, delete).
 - Reports: date range, KPI totals, bar charts (bookings and revenue by category and month), occupancy table, nationalities, CSV download. **Invoke the `dataviz` skill before building the charts.**
 - [ ] Commit, push `phase/9-dashboard`, PR.
 
@@ -793,11 +791,11 @@ All pages are under `app/[lang]/admin/`, reached only through `/{lang}/{ADMIN_PA
 | Requirement group | Tasks |
 |---|---|
 | USR-01..03, ADM-01..05 | P3-T1, P3-T2, P7-T1, P9-T1 |
-| I18N-01..09 | P2-T2, P4-T1, P7-T1, P7-T3, P8 (all), P9-T3 |
+| I18N-01..09 | P2-T2, P7-T1, P7-T3, P8 (all), P9-T3 |
 | BRD-01..04 | P1-T3 (assets), P7-T2, P8-T1 |
 | GLB-01..04, HOME-01..08 | P7-T3, P8-T1 |
 | SVCP-01..04 | P4-T2, P8-T2, P8-T3 |
-| ABT-*, CNT-01..04 | P4-T1, P6-T2, P8-T5, P9-T4 |
+| ABT-*, CNT-01..04 | P4-T1 (settings), P8-T5, P9-T4 (settings) |
 | SVC-01..03 | P1-T2, P4-T2, P4-T4, P9-T3 |
 | HTL-00..07 | P4-T3, P4-T4, P5-T1, P8-T2, P9-T3 |
 | APT-01..07 | P4-T4, P5-T1, P5-T2, P8-T3 |

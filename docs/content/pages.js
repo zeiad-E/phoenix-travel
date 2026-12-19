@@ -1,6 +1,6 @@
-// Starting copy for the editable pages (ABT-02, CNT-02, HOME-02, HOME-07).
-// Each content key is one LocalizedText section. The admin edits all of it.
-// Terms and privacy are starting drafts for the client to review.
+// Starting copy for the static pages (HOME-02, HOME-07, ABT-01, CNT-01, decision D3).
+// The frontend (P8) moves it into its ar.json / en.json content. Each content key is one
+// section in both languages. Terms and privacy are starting drafts for the client to review.
 
 export const pages = [
   {

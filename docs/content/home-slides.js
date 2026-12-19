@@ -1,5 +1,6 @@
-// Home hero slides (HOME-01). Images come from the client's Drive for now; the
-// design phase can swap in marketing imagery (BRD-04) from the dashboard.
+// Starting copy for the static home hero slider (HOME-01, decision D3). The frontend
+// (P8) copies this into its own content files. `media` names a file in
+// backend/src/db/seed/assets/; the frontend moves the image to public/.
 export const slides = [
   {
     media: 'drive/matrouh-coast-1.jpg',

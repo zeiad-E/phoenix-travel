@@ -483,6 +483,19 @@ All of the following comes from the client's Google Drive, account `phoenixtrave
 | Q16 | Who uses the dashboard? | **2–3 admin accounts**, **username + password only**, all with full control. | USR-03, ADM-05 |
 | Q17 | Who can review? | **Anyone** (no booking needed). Moderated before publishing. | REV-00 |
 
+### 16.2 Schema review decisions (2026-12-19)
+Decided by the developer after reviewing the database diagrams. Where these conflict with an earlier line in this document, these win.
+
+| # | Decision | Replaces |
+|---|---|---|
+| D1 | **No `Language` table.** Interface text (buttons, menus, headings) lives in the frontend as `ar.json` / `en.json` key-value dictionaries. Text the admin types (service names, descriptions) stays in the database as `{ "ar": "…", "en": "…" }`. The language list is a frontend config file. | I18N-03 "data-driven" becomes "config-driven"; ADM-41 "enabled languages" removed |
+| D2 | **Dashboard login uses JWT.** A short-lived access token (JWT) plus a refresh token. Login is username + password on the hidden dashboard path. Any admin can create another admin. The database keeps only the hash of each refresh token, so logout and "sign out everywhere after a password change" work. | ADM-02 "secure session cookies"; the `AdminSession` table becomes `RefreshToken` |
+| D3 | **Home slider and page text are static** in the frontend (images and copy in the code), not in the database. | HOME-01, HOME-02, HOME-07, ABT-02, CNT-02, ADM-40 "editable from the dashboard"; `HeroSlide` and `Page` tables removed |
+| D4 | **No contact form.** Contact is through a WhatsApp button (plus call). | CNT-03, ADM-43, ADM-51 inbox; `ContactMessage` table removed |
+| D5 | **Services stay dynamic.** The admin adds any new service (category) and its items, prices and rules from the dashboard without code changes. Each category picks one of the five booking modes (§7). | Confirms §7.1 |
+
+Settings (WhatsApp number, phone, social links, map pin) stay in the database, so the client's real details (CNT-04) can be filled in from the dashboard without a code change.
+
 ### 16.1 Still open
 - Real contact details: social media links, email, office address and map pin (CNT-04).
 - Domain and hosting (§17).
