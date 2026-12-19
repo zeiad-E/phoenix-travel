@@ -1,14 +1,14 @@
-import { hashPassword, PASSWORD_MIN_LENGTH } from '../../utils/password.js';
+import { hashPassword } from '../../utils/password.js';
+import { passwordSchema, usernameSchema, USERNAME_PATTERN } from '../../validators/admin.validators.js';
 
-export const USERNAME_PATTERN = /^[a-zA-Z0-9._-]{3,32}$/;
+export { USERNAME_PATTERN };
 
+// The same rules as the dashboard API. Returns a message, or null when both are valid.
 export function checkAdminCredentials(username, password) {
-  if (!USERNAME_PATTERN.test(username ?? '')) {
-    return 'Username must be 3-32 characters: letters, digits, dot, dash or underscore.';
-  }
-  if ((password ?? '').length < PASSWORD_MIN_LENGTH) {
-    return `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`;
-  }
+  const user = usernameSchema.safeParse(username ?? '');
+  if (!user.success) return `Username ${user.error.issues[0].message}.`;
+  const pass = passwordSchema.safeParse(password ?? '');
+  if (!pass.success) return `Password ${pass.error.issues[0].message}.`;
   return null;
 }
 
