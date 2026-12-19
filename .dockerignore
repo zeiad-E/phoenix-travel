@@ -1,0 +1,21 @@
+# The build context is the repo root. Only what the images need goes in; secrets never do.
+.git
+**/node_modules
+.env
+.env.*
+!.env.example
+
+# Generated or local-only
+backend/src/generated
+backend/uploads
+backend/tests
+backend/coverage
+**/*.log
+.archify
+.superpowers
+.vscode
+.idea
+
+# Not needed by the backend image
+docs
+frontend

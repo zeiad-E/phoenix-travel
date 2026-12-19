@@ -9,6 +9,7 @@ import { lang } from './middlewares/lang.js';
 import { notFound } from './middlewares/notFound.js';
 import { createRateLimiter } from './middlewares/rateLimit.js';
 import { requestContext } from './middlewares/requestContext.js';
+import { docsRoutes } from './routes/docs.routes.js';
 import { createApiRouter } from './routes/index.js';
 
 // Builds the Express app without starting it. server.js calls listen(); tests send
@@ -59,7 +60,10 @@ export function createApp({ apiRateLimit = API_RATE_LIMIT } = {}) {
   // 6. The API: per-IP rate limit, response language, then the routes.
   app.use(API_PREFIX, createRateLimiter(apiRateLimit), lang(), createApiRouter());
 
-  // 7. Nothing matched → 404; every error → one JSON shape. These two always stay last.
+  // 7. API reference (Swagger UI) and the raw OpenAPI file.
+  app.use('/api/docs', docsRoutes());
+
+  // 8. Nothing matched → 404; every error → one JSON shape. These two always stay last.
   app.use(notFound());
   app.use(errorHandler());
 
