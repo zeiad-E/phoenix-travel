@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { API_PREFIX } from '../config/constants.js';
 import { requireAdmin } from '../middlewares/requireAdmin.js';
 import { requireJsonBody } from '../middlewares/requireJsonBody.js';
+import { adminUsersRoutes } from './admin/adminUsers.routes.js';
 import { authRoutes } from './admin/auth.routes.js';
 import { healthRoutes } from './public/health.routes.js';
 
@@ -22,7 +23,9 @@ const AUTH_MODULE = ['/auth', authRoutes];
 
 // The dashboard, under /api/v1/admin. Every module here sits behind requireAdmin, which runs
 // before any of them, so an unknown /admin path also answers 401 to a visitor and reveals nothing.
-const ADMIN_MODULES = [];
+const ADMIN_MODULES = [
+  ['/admins', adminUsersRoutes],
+];
 
 export function createApiRouter() {
   const router = Router();

@@ -25,6 +25,10 @@ tags:
       401, call `/admin/auth/refresh` once and retry. Login, refresh and logout need no access token.
       Dashboard writes accept `application/json` (or `multipart/form-data` for uploads) only: other
       body types get `415 UNSUPPORTED_MEDIA_TYPE`.
+  - name: Admin accounts
+    description: |
+      Any signed-in admin can list, add, edit and remove admins. Admins cannot delete their own account,
+      and the last admin can never be deleted.
 
 paths:
   /health:
@@ -130,6 +134,109 @@ paths:
                   admin: { $ref: '#/components/schemas/Admin' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /admin/admins:
+    get:
+      tags: [Admin accounts]
+      summary: List admins
+      description: Every admin account, oldest first.
+      operationId: listAdmins
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200':
+          description: All admins.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Admin' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Admin accounts]
+      summary: Add an admin
+      description: The new admin can sign in at once with this username and password.
+      operationId: createAdmin
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateAdminRequest' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: The username is already used (`USERNAME_TAKEN`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+
+  /admin/admins/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, maxLength: 64 }, description: The admin's id. }
+    patch:
+      tags: [Admin accounts]
+      summary: Edit an admin
+      description: |
+        Changes the username, the password, or both. A new password signs that admin out on every device
+        (their refresh tokens are deleted; an access token already issued keeps working until it expires,
+        at most 15 minutes). Admins who change their own password stay signed in on this device: the
+        response sets fresh `px_at` and `px_rt` cookies.
+      operationId: updateAdmin
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateAdminRequest' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: No admin with this id (`ADMIN_NOT_FOUND`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: The new username is already used (`USERNAME_TAKEN`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    delete:
+      tags: [Admin accounts]
+      summary: Remove an admin
+      description: Deletes the account and signs it out everywhere at once.
+      operationId: deleteAdmin
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: No admin with this id (`ADMIN_NOT_FOUND`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: You cannot delete your own account (`CANNOT_DELETE_SELF`), or this is the last admin (`LAST_ADMIN`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
 components:
   securitySchemes:
     adminCookie:
@@ -200,6 +307,39 @@ components:
         username: { type: string, example: moamen }
         lastLoginAt: { type: [string, 'null'], format: date-time }
         createdAt: { type: string, format: date-time }
+
+    AdminResponse:
+      type: object
+      required: [admin]
+      properties:
+        admin: { $ref: '#/components/schemas/Admin' }
+
+    CreateAdminRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { $ref: '#/components/schemas/Username' }
+        password: { $ref: '#/components/schemas/NewPassword' }
+
+    UpdateAdminRequest:
+      type: object
+      minProperties: 1
+      description: Send a new username, a new password, or both.
+      properties:
+        username: { $ref: '#/components/schemas/Username' }
+        password: { $ref: '#/components/schemas/NewPassword' }
+
+    Username:
+      type: string
+      pattern: '^[a-zA-Z0-9._-]{3,32}$'
+      description: '3-32 characters: letters, digits, dot, dash or underscore.'
+      example: moamen
+
+    NewPassword:
+      type: string
+      format: password
+      minLength: 8
+      description: At least 8 characters and at most 72 bytes (an Arabic letter takes 2 bytes).
 
     LoginRequest:
       type: object
