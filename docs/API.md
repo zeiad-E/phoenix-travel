@@ -9,7 +9,7 @@ The backend in `backend/` serves the public website and the dashboard. This guid
 
 All endpoints live under **`/api/v1`**, e.g. `GET http://localhost:4000/api/v1/health`. Uploaded media is served from `/uploads/...`.
 
-The API speaks **JSON only**. Request bodies must be `application/json` and at most **1 MB** (file uploads, added in P4, use `multipart/form-data` with their own limits).
+The API speaks **JSON only**. Send request bodies as `application/json`, at most **1 MB**; a body of any other type is not read at all (file uploads, added in P4, use `multipart/form-data` with their own limits). From P3, dashboard write endpoints answer `415` to any other content type.
 
 ## Languages
 
@@ -54,7 +54,8 @@ Every error has the same shape:
 |---|---|---|
 | 400 | `VALIDATION_FAILED` | A field is missing or wrong; `details` lists each one. |
 | 400 | `INVALID_JSON` | The body is not valid JSON. |
-| 401 | `UNAUTHENTICATED` | Not signed in, or the access token expired. |
+| 400 | `BAD_REQUEST` | The request could not be read (e.g. a malformed URL or body encoding). |
+| 401 | `UNAUTHENTICATED` | Not signed in, or the access token expired. Every `/admin/...` path answers this without a valid token, even one that does not exist. |
 | 404 | `NOT_FOUND` | No such route or record. |
 | 409 | `ALREADY_EXISTS` | A unique value (e.g. a slug) is already taken. |
 | 409 | `REFERENCE_CONFLICT` | The record is linked to other data. |
@@ -77,6 +78,8 @@ List endpoints take `?page=1&pageSize=20` (`pageSize` at most 100) and return:
 ## Rate limits
 
 Each IP may make **300 requests per 5 minutes** across the API. Sensitive endpoints (login, bookings, reviews) add stricter limits of their own. Every response carries the standard `RateLimit` and `RateLimit-Policy` headers.
+
+Limits count the visitor's IP, so behind a proxy (Nginx, a load balancer) set `TRUST_PROXY_HOPS` to the number of proxies. Otherwise every visitor shares the proxy's IP and its limit.
 
 ## Dates and money
 

@@ -50,6 +50,24 @@ describe('errorHandler', () => {
   });
 });
 
+describe('errorHandler: client errors from Express and body-parser', () => {
+  it('a malformed percent-encoded path parameter → 400, not a 500 "bug"', async () => {
+    const app = express();
+    app.use(requestContext());
+    app.get('/x/:id', (_req, res) => res.json({}));
+    app.use(errorHandler());
+    const res = await request(app).get('/x/%E0%A4%A');
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('BAD_REQUEST');
+  });
+
+  it('a body that does not match its Content-Encoding → 400, not 500', async () => {
+    const app = appWith((_req, res) => res.json({}));
+    const res = await request(app).post('/t').set('Content-Type', 'application/json').set('Content-Encoding', 'gzip').send('not gzip');
+    expect(res.status).toBe(400);
+  });
+});
+
 describe('errorHandler: Prisma safety net', () => {
   it('a unique-constraint race (P2002) → 409 ALREADY_EXISTS, not 500', async () => {
     const app = appWith(() => {

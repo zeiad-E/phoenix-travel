@@ -13,3 +13,17 @@ export const API_PREFIX = '/api/v1';
 export const API_RATE_LIMIT = Object.freeze({ windowMs: 5 * 60 * 1000, limit: 300 });
 
 export const JSON_BODY_LIMIT = '1mb';
+
+// Largest video the dashboard may upload (images are smaller). P4's upload middleware enforces it.
+export const MAX_VIDEO_UPLOAD_BYTES = 100 * 1024 * 1024;
+
+// HTTP server timeouts (server.js).
+// - headersTimeout: a client must send its headers quickly (stops slow-header attacks).
+// - requestTimeout: the whole request, body included. Long enough for a 100 MB video on a
+//   slow connection; ordinary JSON requests finish in milliseconds anyway.
+// - keepAliveTimeout: longer than a typical proxy's 60 s, so the proxy closes idle connections first.
+export const SERVER_TIMEOUTS = Object.freeze({
+  headersTimeout: 20_000,
+  requestTimeout: 15 * 60_000,
+  keepAliveTimeout: 65_000,
+});

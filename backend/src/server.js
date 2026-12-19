@@ -1,4 +1,5 @@
 import { createApp } from './app.js';
+import { SERVER_TIMEOUTS } from './config/constants.js';
 import { config } from './config/env.js';
 import { prisma } from './db/prisma.js';
 import { logger } from './utils/logger.js';
@@ -13,11 +14,8 @@ const server = app.listen(config.port, () => {
   logger.info(`Phoenix Travel API listening on http://localhost:${config.port} (${config.nodeEnv})`);
 });
 
-// Slow or stuck clients must not hold connections forever. keepAliveTimeout is longer than a
-// typical proxy's (60 s), so the proxy, not the app, closes idle connections.
-server.requestTimeout = 30_000;
-server.keepAliveTimeout = 65_000;
-server.headersTimeout = 66_000;
+// Slow or stuck clients must not hold connections forever (values and reasons in constants.js).
+Object.assign(server, SERVER_TIMEOUTS);
 
 server.on('error', (err) => {
   logger.fatal({ err }, 'The HTTP server failed to start');

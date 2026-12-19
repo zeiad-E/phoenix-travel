@@ -36,6 +36,15 @@ export function toErrorResponse(err) {
     return { status, error: { code, message } };
   }
 
+  // Other client errors raised by Express or body-parser: a body that does not match its
+  // Content-Encoding, an aborted upload (these carry `expose` and a 4xx status), or a
+  // malformed %-encoded URL parameter (the router's URIError with status 400).
+  // They are the client's fault, not a bug: no 500, no alarm in the logs.
+  const isClientError = err?.status >= 400 && err.status < 500 && (err.expose || err instanceof URIError);
+  if (isClientError) {
+    return { status: err.status, error: { code: 'BAD_REQUEST', message: 'The request could not be read.' } };
+  }
+
   return null;
 }
 

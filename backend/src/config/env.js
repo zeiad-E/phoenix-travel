@@ -16,6 +16,9 @@ loadEnv({ path: path.join(backendDir, '../.env'), quiet: true });
 
 const port = z.coerce.number().int().min(1).max(65535);
 const secret = z.string().trim().min(32, 'must be at least 32 characters');
+// Values copied from .env.example still contain this marker. The repo is public, so a
+// published placeholder must never become a production secret.
+const PLACEHOLDER = 'change-me';
 
 const EnvSchema = z
   .object({
@@ -27,7 +30,11 @@ const EnvSchema = z
     DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
 
     BACKEND_PORT: port.default(4000),
-    FRONTEND_ORIGIN: z.url().default('http://localhost:3000'),
+    // Reduced to its origin ("https://site.com/" → "https://site.com"): CORS compares it exactly.
+    FRONTEND_ORIGIN: z
+      .url()
+      .default('http://localhost:3000')
+      .transform((url) => new URL(url).origin),
     // Proxies between the visitor and the app (Nginx, a load balancer...). Getting it right
     // makes req.ip the visitor's real address, which per-visitor rate limits depend on.
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
@@ -42,41 +49,54 @@ const EnvSchema = z
     if (env.NODE_ENV === 'test' && !env.DATABASE_URL_TEST) {
       ctx.addIssue({ code: 'custom', path: ['DATABASE_URL_TEST'], message: 'is required when NODE_ENV=test' });
     }
-    if (env.NODE_ENV === 'production' && !env.JWT_ACCESS_SECRET) {
+    if (env.NODE_ENV !== 'production') return;
+    if (!env.JWT_ACCESS_SECRET) {
       ctx.addIssue({ code: 'custom', path: ['JWT_ACCESS_SECRET'], message: 'is required in production' });
+    } else if (env.JWT_ACCESS_SECRET.includes(PLACEHOLDER)) {
+      ctx.addIssue({ code: 'custom', path: ['JWT_ACCESS_SECRET'], message: `still has the "${PLACEHOLDER}" example value; generate a random one` });
     }
   });
 
-// Empty strings count as "not set", so `KEY=` in .env falls back to the default.
-const raw = Object.fromEntries(Object.entries(process.env).filter(([, value]) => value !== ''));
-const parsed = EnvSchema.safeParse(raw);
+// Validates raw environment variables. Returns { config, problems }: `problems` lists one
+// readable line per invalid variable, and `config` is null when there are any.
+export function parseEnv(source) {
+  // Empty strings count as "not set", so `KEY=` in .env falls back to the default.
+  const raw = Object.fromEntries(Object.entries(source).filter(([, value]) => value !== ''));
+  const parsed = EnvSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { config: null, problems: parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`) };
+  }
+  return { config: toConfig(parsed.data), problems: [] };
+}
 
-if (!parsed.success) {
-  const problems = parsed.error.issues.map((issue) => `  - ${issue.path.join('.')}: ${issue.message}`).join('\n');
-  console.error(`Invalid environment configuration:\n${problems}`);
+function toConfig(env) {
+  const isTest = env.NODE_ENV === 'test';
+  return Object.freeze({
+    nodeEnv: env.NODE_ENV,
+    isProduction: env.NODE_ENV === 'production',
+    isTest,
+    logLevel: env.LOG_LEVEL ?? (isTest ? 'silent' : 'info'),
+
+    databaseUrl: isTest ? env.DATABASE_URL_TEST : env.DATABASE_URL,
+    dbPoolMax: env.DB_POOL_MAX,
+
+    port: env.BACKEND_PORT,
+    frontendOrigin: env.FRONTEND_ORIGIN,
+    trustProxyHops: env.TRUST_PROXY_HOPS,
+
+    // Outside production a missing secret is allowed (P3 generates a per-process one).
+    jwtAccessSecret: env.JWT_ACCESS_SECRET ?? null,
+    accessTokenTtl: env.ACCESS_TOKEN_TTL,
+    refreshTokenDays: env.REFRESH_TOKEN_DAYS,
+
+    uploadDir: path.resolve(backendDir, env.UPLOAD_DIR),
+  });
+}
+
+const { config: loaded, problems } = parseEnv(process.env);
+if (problems.length) {
+  console.error(`Invalid environment configuration:\n${problems.map((line) => `  - ${line}`).join('\n')}`);
   process.exit(1);
 }
 
-const env = parsed.data;
-const isTest = env.NODE_ENV === 'test';
-
-export const config = Object.freeze({
-  nodeEnv: env.NODE_ENV,
-  isProduction: env.NODE_ENV === 'production',
-  isTest,
-  logLevel: env.LOG_LEVEL ?? (isTest ? 'silent' : 'info'),
-
-  databaseUrl: isTest ? env.DATABASE_URL_TEST : env.DATABASE_URL,
-  dbPoolMax: env.DB_POOL_MAX,
-
-  port: env.BACKEND_PORT,
-  frontendOrigin: env.FRONTEND_ORIGIN,
-  trustProxyHops: env.TRUST_PROXY_HOPS,
-
-  // Outside production a missing secret is allowed (P3 generates a per-process one).
-  jwtAccessSecret: env.JWT_ACCESS_SECRET ?? null,
-  accessTokenTtl: env.ACCESS_TOKEN_TTL,
-  refreshTokenDays: env.REFRESH_TOKEN_DAYS,
-
-  uploadDir: path.resolve(backendDir, env.UPLOAD_DIR),
-});
+export const config = loaded;

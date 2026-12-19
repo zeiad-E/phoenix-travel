@@ -48,6 +48,14 @@ describe('app: errors and protections', () => {
     expect(other.headers['access-control-allow-origin']).toBeUndefined();
   });
 
+  it('the admin area fails closed: any /admin path without a token → 401, never 404', async () => {
+    for (const [method, path] of [['get', '/api/v1/admin/bookings'], ['post', '/api/v1/admin/anything'], ['delete', '/api/v1/admin/items/1']]) {
+      const res = await request(app)[method](path);
+      expect(res.status, `${method} ${path}`).toBe(401);
+      expect(res.body.error.code).toBe('UNAUTHENTICATED');
+    }
+  });
+
   it('rate limit → 429 TOO_MANY_REQUESTS in the error shape', async () => {
     const limited = createApp({ apiRateLimit: { windowMs: 60_000, limit: 2 } });
     await request(limited).get('/api/v1/health');

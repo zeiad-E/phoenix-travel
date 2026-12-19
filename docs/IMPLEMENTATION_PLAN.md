@@ -340,7 +340,7 @@ All ids are `String @id @default(cuid())` unless noted. All tables have `created
 - `auth.service.login(username, password) -> { accessToken, refreshToken, admin }`: bcrypt compare (constant-time path even for an unknown user), stores a `RefreshToken` row (`REFRESH_TOKEN_DAYS`, default 7), updates `lastLoginAt`.
 - `auth.service.refresh(refreshToken) -> { accessToken, refreshToken, admin }`: finds the row by hash; missing or expired → `401 INVALID_REFRESH_TOKEN`. Otherwise deletes that row and creates a new one in one transaction (rotation).
 - `auth.service.logout(refreshToken)`: deletes the row; unknown tokens are ignored.
-- `requireAdmin` middleware: takes the access token from `Authorization: Bearer` or the `px_at` cookie, verifies it, and loads the admin (so a deleted admin is locked out at once). Sets `req.admin`, otherwise `401 UNAUTHENTICATED`.
+- `requireAdmin` middleware (`src/middlewares/requireAdmin.js`, which in P2 rejects everyone): takes the access token from `Authorization: Bearer` or the `px_at` cookie, verifies it, and loads the admin (so a deleted admin is locked out at once). Sets `req.admin`, otherwise `401 UNAUTHENTICATED`.
 - Cookies, all `httpOnly`, `sameSite: 'lax'`, `secure` in production:
   - `px_at`: the access token, `path: '/'`, `maxAge` 15 min.
   - `px_rt`: the refresh token, `path: '/api/v1/admin/auth'` (so it is only sent to login/refresh/logout), `maxAge` 7 days.
@@ -349,6 +349,8 @@ All ids are `String @id @default(cuid())` unless noted. All tables have `created
   - `POST /api/v1/admin/auth/refresh`: reads `px_rt`, sets both cookies again.
   - `POST /api/v1/admin/auth/logout`: deletes the refresh row and clears both cookies.
   - `GET /api/v1/admin/auth/me`
+- Mounting: the auth routes go in `routes/index.js` on the `/admin` router **before** `admin.use(requireAdmin())`; every other admin module goes in `ADMIN_MODULES`, behind the guard. Test: `every /admin route except login/refresh/logout → 401 without a token`.
+- The login limiter keys on IP + username with `ipKeyGenerator(req.ip)` (express-rate-limit v8 rejects a key generator that reads `req.ip` raw).
 - The dashboard (P9) calls `refresh` when an admin request returns 401, then retries once; if refresh fails it goes to the login page.
 - A job (with the hold-expiry job in P5-T3) deletes expired `RefreshToken` rows.
 - [ ] Tests:
@@ -639,6 +641,7 @@ There is no contact form: visitors use WhatsApp (decision D4).
   3. A direct `/{lang}/admin…` returns **404**.
   4. `/api/*` passes through.
 - [ ] `next.config.mjs` rewrites `/api/:path*` and `/uploads/:path*` to `API_INTERNAL_URL`.
+- [ ] **Visitor IP reaches the API.** Behind the Next.js rewrite and server-side fetches, the API sees the frontend's IP, so every visitor would share one rate-limit bucket (and 5 bad logins would lock the owner out). Check that the rewrite forwards `X-Forwarded-For` and set `TRUST_PROXY_HOPS` to match. For server-side `apiServer` calls, forward the visitor IP in a header that the API trusts only together with a shared secret (`INTERNAL_PROXY_SECRET`), as BrightSmile's `requestContext` does. Test: two visitors through the frontend get separate limits.
 - [ ] `<html lang dir>` is set per locale. `generateStaticParams` covers both locales.
 - [ ] **Verify** in the browser: `/` goes to `/en`; `/ar` is RTL; `/en/admin` is 404; `/en/<ADMIN_PATH>` shows the placeholder page.
 - [ ] Commit.
