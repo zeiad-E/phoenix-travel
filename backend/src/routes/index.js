@@ -4,7 +4,9 @@ import { requireAdmin } from '../middlewares/requireAdmin.js';
 import { requireJsonBody } from '../middlewares/requireJsonBody.js';
 import { adminUsersRoutes } from './admin/adminUsers.routes.js';
 import { authRoutes } from './admin/auth.routes.js';
+import { adminSettingsRoutes } from './admin/settings.routes.js';
 import { healthRoutes } from './public/health.routes.js';
+import { settingsRoutes } from './public/settings.routes.js';
 
 // Every route module of the API, by the path it is mounted at. To add a resource, write
 // routes/{public,admin}/x.routes.js (a function returning a Router) and add one line below.
@@ -15,6 +17,7 @@ import { healthRoutes } from './public/health.routes.js';
 // Open to everyone, under /api/v1.
 const PUBLIC_MODULES = [
   ['/health', healthRoutes],
+  ['/settings', settingsRoutes],
 ];
 
 // Sign-in routes under /api/v1/admin/auth. They sit in front of the admin guard, because
@@ -25,6 +28,7 @@ const AUTH_MODULE = ['/auth', authRoutes];
 // before any of them, so an unknown /admin path also answers 401 to a visitor and reveals nothing.
 const ADMIN_MODULES = [
   ['/admins', adminUsersRoutes],
+  ['/settings', adminSettingsRoutes],
 ];
 
 export function createApiRouter() {
