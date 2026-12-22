@@ -1,9 +1,11 @@
 // Query fragments shared by the catalog models.
 
-// What a visitor may see: active, not archived, and (for hotel rooms) in an active hotel.
+// What a visitor may see: active, not archived, in an active category and (for hotel rooms)
+// in an active hotel.
 export const PUBLIC_ITEM_WHERE = Object.freeze({
   active: true,
   archivedAt: null,
+  category: { active: true },
   OR: [{ hotelId: null }, { hotel: { active: true } }],
 });
 

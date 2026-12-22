@@ -464,6 +464,137 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /hotels:
+    get:
+      tags: [Catalog]
+      summary: Active hotels
+      description: In order, with stars, cover image and the cheapest visible room type.
+      operationId: listHotels
+      parameters:
+        - $ref: '#/components/parameters/Lang'
+      responses:
+        '200':
+          description: The hotels.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/HotelCard' } }
+
+  /hotels/{slug}:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+    get:
+      tags: [Catalog]
+      summary: A hotel and its room types
+      description: Only this hotel's visible rooms. Rooms stay hidden while their category is hidden.
+      operationId: getHotel
+      parameters:
+        - $ref: '#/components/parameters/Lang'
+      responses:
+        '200':
+          description: The hotel.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HotelPage' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/hotels:
+    get:
+      tags: [Admin catalog]
+      summary: All hotels
+      operationId: adminListHotels
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200':
+          description: The hotels, hidden ones included.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/AdminHotel' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Admin catalog]
+      summary: Add a hotel
+      operationId: adminCreateHotel
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/HotelInput' }
+                - { type: object, required: [name] }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminHotelResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/SlugTaken' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+
+  /admin/hotels/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Admin catalog]
+      summary: One hotel
+      operationId: adminGetHotel
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200':
+          description: The hotel.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminHotelResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Admin catalog]
+      summary: Edit a hotel
+      operationId: adminUpdateHotel
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HotelInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminHotelResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/SlugTaken' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    delete:
+      tags: [Admin catalog]
+      summary: Delete a hotel without rooms
+      description: A hotel with room types (archived ones included) cannot be deleted (`409 HOTEL_NOT_EMPTY`); hide it instead.
+      operationId: adminDeleteHotel
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The hotel still has room types (`HOTEL_NOT_EMPTY`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
 components:
   securitySchemes:
     adminCookie:
@@ -826,6 +957,69 @@ components:
       required: [category]
       properties:
         category: { $ref: '#/components/schemas/AdminCategory' }
+    HotelCard:
+      type: object
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        address: { type: string }
+        stars: { type: [integer, 'null'], minimum: 1, maximum: 5 }
+        cover: { oneOf: [{ $ref: '#/components/schemas/PublicMedia' }, { type: 'null' }] }
+        fromPrice: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
+
+    HotelPage:
+      type: object
+      properties:
+        hotel:
+          allOf:
+            - { $ref: '#/components/schemas/HotelCard' }
+            - type: object
+              properties:
+                description: { type: string }
+                facilities: { type: array, items: { type: string } }
+                lat: { type: [number, 'null'] }
+                lng: { type: [number, 'null'] }
+                media: { type: array, items: { $ref: '#/components/schemas/PublicMedia' } }
+        rooms: { type: array, items: { $ref: '#/components/schemas/ItemCard' } }
+
+    HotelInput:
+      type: object
+      properties:
+        slug: { type: string, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$', maxLength: 80 }
+        name: { $ref: '#/components/schemas/LocalizedText', description: 'Every language required.' }
+        description: { $ref: '#/components/schemas/LocalizedText' }
+        address: { $ref: '#/components/schemas/LocalizedText' }
+        lat: { type: [number, 'null'], minimum: -90, maximum: 90 }
+        lng: { type: [number, 'null'], minimum: -180, maximum: 180 }
+        stars: { type: [integer, 'null'], minimum: 1, maximum: 5 }
+        facilities: { $ref: '#/components/schemas/TextList' }
+        active: { type: boolean }
+        sortOrder: { type: integer }
+
+    AdminMediaLink:
+      allOf:
+        - { $ref: '#/components/schemas/AdminMedia' }
+        - type: object
+          properties:
+            isCover: { type: boolean }
+            sortOrder: { type: integer }
+
+    AdminHotel:
+      allOf:
+        - { $ref: '#/components/schemas/HotelInput' }
+        - type: object
+          properties:
+            id: { type: string }
+            media: { type: array, items: { $ref: '#/components/schemas/AdminMediaLink' } }
+            roomCount: { type: integer }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+
+    AdminHotelResponse:
+      type: object
+      required: [hotel]
+      properties:
+        hotel: { $ref: '#/components/schemas/AdminHotel' }
   responses:
     BadRequest:
       description: The request is invalid (`VALIDATION_FAILED`, `INVALID_JSON`).
