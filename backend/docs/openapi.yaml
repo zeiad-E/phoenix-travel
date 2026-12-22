@@ -34,6 +34,14 @@ tags:
     description: |
       Contact details, social links, WhatsApp number and other site settings (ADM-41). The public
       endpoint leaves out every empty value, so the site never shows a blank field or a dead link.
+  - name: Catalog
+    description: |
+      Public catalog: categories, hotels and items, in the visitor's language. Only active records are
+      shown (and items that are not archived). Prices are EGP strings with 2 decimals.
+  - name: Admin catalog
+    description: |
+      Dashboard catalog management. Text comes back raw (`{ "en": ..., "ar": ... }`); names need every
+      language, other text may leave one empty. Slugs are made from the English name when not given.
 paths:
   /health:
     get:
@@ -303,6 +311,159 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
 
+  /categories:
+    get:
+      tags: [Catalog]
+      summary: Active categories
+      description: In menu order, with the cover image and the lowest price among their visible items.
+      operationId: listCategories
+      parameters:
+        - $ref: '#/components/parameters/Lang'
+      responses:
+        '200':
+          description: The categories.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/CategoryCard' } }
+
+  /categories/{slug}:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+    get:
+      tags: [Catalog]
+      summary: A category page
+      description: |
+        The category and one page of its visible items. `q` searches item names in every language,
+        ignoring case and Arabic spelling variants. `minPrice`/`maxPrice` compare the item's "from" price.
+        `from`, `to` and `guests` are accepted and validated; they start filtering by availability once
+        the booking engine is live.
+      operationId: getCategory
+      parameters:
+        - $ref: '#/components/parameters/Lang'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: minPrice, in: query, schema: { type: string, example: '500' } }
+        - { name: maxPrice, in: query, schema: { type: string, example: '1000' } }
+        - { name: from, in: query, schema: { type: string, format: date }, description: 'Check-in, YYYY-MM-DD (with `to`).' }
+        - { name: to, in: query, schema: { type: string, format: date }, description: 'Check-out, after `from`.' }
+        - { name: guests, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200':
+          description: The category and its items.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CategoryPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/categories:
+    get:
+      tags: [Admin catalog]
+      summary: All categories
+      description: Hidden ones included, with their item count.
+      operationId: adminListCategories
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200':
+          description: The categories.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/AdminCategory' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Admin catalog]
+      summary: Add a category
+      operationId: adminCreateCategory
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/CategoryInput' }
+                - { type: object, required: [bookingMode, name] }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminCategoryResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/SlugTaken' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+
+  /admin/categories/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Admin catalog]
+      summary: One category
+      operationId: adminGetCategory
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200':
+          description: The category.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminCategoryResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Admin catalog]
+      summary: Edit a category
+      description: |
+        Send only the fields to change. The booking mode cannot change once the category has items
+        (`422 MODE_LOCKED`). Setting `depositType` to `NONE` clears the amount.
+      operationId: adminUpdateCategory
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CategoryInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminCategoryResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/SlugTaken' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422':
+          description: The category has items, so its booking mode is fixed (`MODE_LOCKED`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [Admin catalog]
+      summary: Delete an empty category
+      description: A category with items (archived ones included) cannot be deleted (`409 CATEGORY_NOT_EMPTY`); hide it instead.
+      operationId: adminDeleteCategory
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The category still has items (`CATEGORY_NOT_EMPTY`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
 components:
   securitySchemes:
     adminCookie:
@@ -334,6 +495,16 @@ components:
       required: false
       schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
 
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, maxLength: 64 }
+    Slug:
+      name: slug
+      in: path
+      required: true
+      schema: { type: string, maxLength: 80 }
   schemas:
     Health:
       type: object
@@ -505,6 +676,156 @@ components:
           type: object
           properties:
             methods: { type: array, items: { type: string }, example: [CASH] }
+    Money:
+      type: string
+      pattern: '^\d{1,8}\.\d{2}$'
+      description: EGP with 2 decimals. Inputs may also be numbers (`1250`, `1250.5`).
+      example: '1250.00'
+
+    TextList:
+      type: object
+      description: A list of short texts per language, e.g. what is included.
+      properties:
+        en: { type: array, items: { type: string, maxLength: 200 }, maxItems: 50 }
+        ar: { type: array, items: { type: string, maxLength: 200 }, maxItems: 50 }
+
+    Seo:
+      type: object
+      properties:
+        title: { $ref: '#/components/schemas/LocalizedText' }
+        description: { $ref: '#/components/schemas/LocalizedText' }
+
+    PublicMedia:
+      type: object
+      required: [id, kind]
+      description: |
+        A photo (`IMAGE`), video file (`VIDEO`) or YouTube/Vimeo link (`EMBED`). File paths are served by the
+        API under `/uploads/`; prefix the API origin. `variants` maps widths to WebP copies, for a srcset.
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [IMAGE, VIDEO, EMBED] }
+        alt: { type: string }
+        width: { type: [integer, 'null'] }
+        height: { type: [integer, 'null'] }
+        src: { type: [string, 'null'], example: /uploads/2027/01/a1b2c3-1600.webp }
+        variants: { type: object, additionalProperties: { type: string }, example: { '480': /uploads/2027/01/a1b2c3-480.webp } }
+        mime: { type: [string, 'null'] }
+        url: { type: string, description: 'EMBED only: the YouTube or Vimeo link.' }
+        embedUrl: { type: [string, 'null'], description: 'EMBED only: the address for an iframe.' }
+
+    AdminMedia:
+      type: object
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [IMAGE, VIDEO, EMBED] }
+        src: { type: [string, 'null'] }
+        url: { type: [string, 'null'] }
+        embedUrl: { type: [string, 'null'] }
+        variants: { type: object, additionalProperties: { type: string } }
+        width: { type: [integer, 'null'] }
+        height: { type: [integer, 'null'] }
+        sizeBytes: { type: [integer, 'null'] }
+        mime: { type: [string, 'null'] }
+        alt: { $ref: '#/components/schemas/LocalizedText' }
+        createdAt: { type: string, format: date-time }
+
+    ItemCard:
+      type: object
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        name: { type: string }
+        summary: { type: string }
+        cover: { oneOf: [{ $ref: '#/components/schemas/PublicMedia' }, { type: 'null' }] }
+        category:
+          type: object
+          properties:
+            slug: { type: string }
+            bookingMode: { type: string, enum: [STOCK, UNIT, ROUTE, ACTIVITY, INQUIRY] }
+        hotel:
+          type: [object, 'null']
+          properties:
+            slug: { type: string }
+            name: { type: string }
+        priceUnit: { type: string, enum: [PER_NIGHT, PER_PERSON, PER_TICKET, PER_RIDE, PER_TRIP, PER_VEHICLE] }
+        basePrice: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
+        fromPrice: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }], description: 'Base price, or the cheapest route for a vehicle. null = price on request.' }
+        featured: { type: boolean }
+        whatsappOnly: { type: boolean }
+        bookable: { type: boolean, description: 'false for WhatsApp-only items, inquiry categories and items without a price.' }
+
+    CategoryCard:
+      type: object
+      properties:
+        slug: { type: string, example: apartments }
+        bookingMode: { type: string, enum: [STOCK, UNIT, ROUTE, ACTIVITY, INQUIRY] }
+        name: { type: string }
+        summary: { type: string }
+        icon: { type: [string, 'null'] }
+        cover: { oneOf: [{ $ref: '#/components/schemas/PublicMedia' }, { type: 'null' }] }
+        fromPrice: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
+        whatsappOnly: { type: boolean }
+
+    CategoryPage:
+      type: object
+      properties:
+        category:
+          allOf:
+            - { $ref: '#/components/schemas/CategoryCard' }
+            - type: object
+              properties:
+                description: { type: string }
+                policy: { type: string }
+                deposit:
+                  type: object
+                  properties:
+                    type: { type: string, enum: [NONE, FIXED, PERCENT] }
+                    value: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
+                seo:
+                  type: object
+                  properties:
+                    title: { type: string }
+                    description: { type: string }
+        items:
+          type: object
+          properties:
+            data: { type: array, items: { $ref: '#/components/schemas/ItemCard' } }
+            meta: { $ref: '#/components/schemas/PageMeta' }
+
+    CategoryInput:
+      type: object
+      properties:
+        slug: { type: string, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$', maxLength: 80, description: 'Made from the English name when left out.' }
+        bookingMode: { type: string, enum: [STOCK, UNIT, ROUTE, ACTIVITY, INQUIRY], description: 'STOCK hotel rooms · UNIT apartments · ROUTE transport · ACTIVITY trips and tickets · INQUIRY WhatsApp only.' }
+        name: { $ref: '#/components/schemas/LocalizedText', description: 'Every language required.' }
+        summary: { $ref: '#/components/schemas/LocalizedText' }
+        description: { $ref: '#/components/schemas/LocalizedText' }
+        coverMediaId: { type: [string, 'null'] }
+        icon: { type: [string, 'null'], maxLength: 40 }
+        active: { type: boolean }
+        whatsappOnly: { type: boolean, description: 'Switches every item of the category to WhatsApp booking.' }
+        sortOrder: { type: integer }
+        policy: { $ref: '#/components/schemas/LocalizedText' }
+        depositType: { type: string, enum: [NONE, FIXED, PERCENT] }
+        depositValue: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }], description: 'EGP for FIXED, 1-100 for PERCENT.' }
+        seo: { $ref: '#/components/schemas/Seo' }
+
+    AdminCategory:
+      allOf:
+        - { $ref: '#/components/schemas/CategoryInput' }
+        - type: object
+          properties:
+            id: { type: string }
+            cover: { oneOf: [{ $ref: '#/components/schemas/AdminMedia' }, { type: 'null' }] }
+            itemCount: { type: integer }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+
+    AdminCategoryResponse:
+      type: object
+      required: [category]
+      properties:
+        category: { $ref: '#/components/schemas/AdminCategory' }
   responses:
     BadRequest:
       description: The request is invalid (`VALIDATION_FAILED`, `INVALID_JSON`).
@@ -535,6 +856,11 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     ServerError:
       description: Unexpected error (`INTERNAL_ERROR`), with a `requestId` to quote.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    SlugTaken:
+      description: Another record already uses this slug (`SLUG_TAKEN`).
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

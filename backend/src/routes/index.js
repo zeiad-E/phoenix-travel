@@ -3,8 +3,10 @@ import { API_PREFIX } from '../config/constants.js';
 import { requireAdmin } from '../middlewares/requireAdmin.js';
 import { requireJsonBody } from '../middlewares/requireJsonBody.js';
 import { adminUsersRoutes } from './admin/adminUsers.routes.js';
+import { adminCategoriesRoutes } from './admin/categories.routes.js';
 import { authRoutes } from './admin/auth.routes.js';
 import { adminSettingsRoutes } from './admin/settings.routes.js';
+import { categoriesRoutes } from './public/categories.routes.js';
 import { healthRoutes } from './public/health.routes.js';
 import { settingsRoutes } from './public/settings.routes.js';
 
@@ -18,6 +20,7 @@ import { settingsRoutes } from './public/settings.routes.js';
 const PUBLIC_MODULES = [
   ['/health', healthRoutes],
   ['/settings', settingsRoutes],
+  ['/categories', categoriesRoutes],
 ];
 
 // Sign-in routes under /api/v1/admin/auth. They sit in front of the admin guard, because
@@ -29,6 +32,7 @@ const AUTH_MODULE = ['/auth', authRoutes];
 const ADMIN_MODULES = [
   ['/admins', adminUsersRoutes],
   ['/settings', adminSettingsRoutes],
+  ['/categories', adminCategoriesRoutes],
 ];
 
 export function createApiRouter() {

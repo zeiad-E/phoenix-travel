@@ -33,3 +33,61 @@ export async function login(app, username = 'owner', password = PASSWORD) {
     refreshCookie: `px_rt=${cookies.px_rt?.value}`,
   };
 }
+
+// ── Catalog ──────────────────────────────────────────────────────────────────────────────
+// Rows created straight in the database, for tests that need a catalog to read.
+
+export const lt = (en, ar = `${en} بالعربي`) => ({ en, ar });
+
+let serial = 0;
+const nextSlug = (prefix) => `${prefix}-${(serial += 1)}`;
+
+export function makeCategory(overrides = {}) {
+  const slug = overrides.slug ?? nextSlug('category');
+  return prisma.category.create({ data: { slug, bookingMode: 'UNIT', name: lt(slug), ...overrides } });
+}
+
+export function makeHotel(overrides = {}) {
+  const slug = overrides.slug ?? nextSlug('hotel');
+  return prisma.hotel.create({ data: { slug, name: lt(slug), ...overrides } });
+}
+
+export function makeItem(category, overrides = {}) {
+  const slug = overrides.slug ?? nextSlug('item');
+  return prisma.item.create({
+    data: { slug, categoryId: category.id, name: lt(slug), priceUnit: 'PER_NIGHT', basePrice: '500.00', ...overrides },
+  });
+}
+
+export function makeImage(overrides = {}) {
+  const name = nextSlug('photo');
+  return prisma.media.create({
+    data: {
+      kind: 'IMAGE',
+      path: `test/${name}-1600.webp`,
+      variants: { 480: `test/${name}-480.webp`, 1600: `test/${name}-1600.webp` },
+      width: 1600,
+      height: 1067,
+      mime: 'image/webp',
+      ...overrides,
+    },
+  });
+}
+
+// A booking row, so delete rules that depend on bookings can be tested before P5.
+export function makeBooking(item, overrides = {}) {
+  return prisma.booking.create({
+    data: {
+      reference: nextSlug('PX-TEST'),
+      itemId: item.id,
+      startDate: new Date('2027-08-08T00:00:00Z'),
+      endDate: new Date('2027-08-10T00:00:00Z'),
+      customerName: 'Test Guest',
+      customerPhone: '+201000000000',
+      itemSnapshot: {},
+      priceBreakdown: {},
+      totalPrice: '1000.00',
+      ...overrides,
+    },
+  });
+}
