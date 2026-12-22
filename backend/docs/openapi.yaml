@@ -91,7 +91,9 @@ paths:
       description: |
         Swaps the refresh token in the `px_rt` cookie for a new pair and sets both cookies again.
         The old refresh token stops working at once (rotation). If it is missing, unknown or expired,
-        the answer is `401 INVALID_REFRESH_TOKEN` and both cookies are cleared: sign in again.
+        the answer is `401 INVALID_REFRESH_TOKEN` and the cookies are left as they are. If another tab
+        refreshed at the same moment, its new cookies are already in place, so retry the original request
+        once before sending the admin to the login page.
       operationId: refresh
       parameters:
         - { name: px_rt, in: cookie, required: true, schema: { type: string }, description: The refresh token set at login. }
@@ -331,7 +333,7 @@ components:
     Username:
       type: string
       pattern: '^[a-zA-Z0-9._-]{3,32}$'
-      description: '3-32 characters: letters, digits, dot, dash or underscore.'
+      description: '3-32 characters: letters, digits, dot, dash or underscore. Case and surrounding spaces are ignored: the username is stored in lower case.'
       example: moamen
 
     NewPassword:

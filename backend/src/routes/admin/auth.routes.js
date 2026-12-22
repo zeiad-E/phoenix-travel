@@ -3,6 +3,7 @@ import * as authController from '../../controllers/admin/auth.controller.js';
 import { createRateLimiter, ipKey } from '../../middlewares/rateLimit.js';
 import { requireAdmin } from '../../middlewares/requireAdmin.js';
 import { validate } from '../../middlewares/validate.js';
+import { normalizeUsername } from '../../validators/admin.validators.js';
 import { LoginBody } from '../../validators/auth.validators.js';
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -17,7 +18,7 @@ const loginLimiters = () => [
   createRateLimiter({
     windowMs: LOGIN_WINDOW_MS,
     limit: 5,
-    keyGenerator: (req) => `${ipKey(req)}|${String(req.body?.username ?? '').toLowerCase().slice(0, 64)}`,
+    keyGenerator: (req) => `${ipKey(req)}|${normalizeUsername(String(req.body?.username ?? '')).slice(0, 64)}`,
     skipSuccessfulRequests: true,
     ...LOGIN_BLOCKED,
   }),

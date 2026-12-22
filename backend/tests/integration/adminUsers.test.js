@@ -52,6 +52,29 @@ describe('POST /admin/admins', () => {
     expect(res.body.error.code).toBe('USERNAME_TAKEN');
   });
 
+  it('usernames ignore case: "Owner" is taken when "owner" exists', async () => {
+    const res = await as(ownerSession).post(ADMINS, { username: 'Owner', password: 'another-pass-1' });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('USERNAME_TAKEN');
+  });
+
+  it('usernames are stored in lower case, and sign-in ignores case', async () => {
+    const res = await as(ownerSession).post(ADMINS, { username: ' Helper ', password: 'helper-pass-1' });
+    expect(res.status).toBe(201);
+    expect(res.body.admin.username).toBe('helper');
+    expect((await login(app, 'HELPER', 'helper-pass-1')).res.status).toBe(200);
+
+    const second = await createAdmin('second');
+    const renamed = await as(ownerSession).patch(`${ADMINS}/${second.id}`, { username: 'OWNER' });
+    expect(renamed.status).toBe(409);
+  });
+
+  it('admin:create stores the username in lower case too', async () => {
+    await ensureAdmin(prisma, 'Boss', 'long-enough-1');
+    expect(await prisma.adminUser.findUnique({ where: { username: 'boss' } })).not.toBeNull();
+    expect(await ensureAdmin(prisma, 'BOSS', 'long-enough-1')).toBe('exists');
+  });
+
   it('bad usernames and passwords → 400 VALIDATION_FAILED', async () => {
     const cases = [
       { username: 'ab', password: 'long-enough-1' }, // too short
@@ -176,6 +199,12 @@ describe('DELETE /admin/admins/:id', () => {
 
   it('unknown id → 404', async () => {
     expect((await as(ownerSession).delete(`${ADMINS}/does-not-exist`)).status).toBe(404);
+  });
+
+  it('a DELETE with no body passes the JSON-only guard even with a JSON Content-Type', async () => {
+    const second = await createAdmin('second');
+    const res = await as(ownerSession).delete(`${ADMINS}/${second.id}`).set('Content-Type', 'application/json');
+    expect(res.status).toBe(204);
   });
 
   it('cannot delete last admin → 422 LAST_ADMIN', async () => {

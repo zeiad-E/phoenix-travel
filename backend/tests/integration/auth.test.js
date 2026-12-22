@@ -84,6 +84,12 @@ describe('POST /admin/auth/login', () => {
     expect(res.status).toBe(429);
   }, 30_000); // 21 bcrypt comparisons at ~250 ms each, on purpose
 
+  it('the username ignores case and surrounding spaces', async () => {
+    const res = await request(app).post(`${AUTH}/login`).send({ username: ' Owner ', password: PASSWORD });
+    expect(res.status).toBe(200);
+    expect(res.body.admin.username).toBe('owner');
+  });
+
   it('missing fields → 400 VALIDATION_FAILED', async () => {
     const res = await request(app).post(`${AUTH}/login`).send({ username: 'owner' });
     expect(res.status).toBe(400);
@@ -154,6 +160,13 @@ describe('POST /admin/auth/refresh', () => {
     const again = await request(app).post(`${AUTH}/refresh`).set('Cookie', `px_rt=${next.px_rt.value}`);
     expect(again.status).toBe(200);
     expect(await prisma.refreshToken.count()).toBe(1);
+  });
+
+  it('the request that loses a refresh race leaves the cookies alone (two tabs refreshing at once)', async () => {
+    const { refreshCookie } = await login(app);
+    const results = await Promise.all([1, 2].map(() => request(app).post(`${AUTH}/refresh`).set('Cookie', refreshCookie)));
+    const loser = results.find((res) => res.status === 401);
+    expect(loser.headers['set-cookie']).toBeUndefined(); // the winner's new cookies must survive
   });
 
   it('without a refresh cookie → 401', async () => {

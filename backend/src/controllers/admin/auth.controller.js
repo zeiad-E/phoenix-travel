@@ -10,17 +10,12 @@ export async function login(req, res) {
   res.json(sessionView(session));
 }
 
-// POST /admin/auth/refresh. A failed refresh also clears the cookies: the browser should
-// stop sending tokens that no longer work.
+// POST /admin/auth/refresh. A failed refresh leaves the cookies alone: when two tabs refresh
+// at once, the loser's answer arrives last, and clearing would wipe the winner's new cookies.
 export async function refresh(req, res) {
-  try {
-    const session = await authService.refresh(readRefreshToken(req));
-    setAuthCookies(res, session);
-    res.json(sessionView(session));
-  } catch (err) {
-    clearAuthCookies(res);
-    throw err;
-  }
+  const session = await authService.refresh(readRefreshToken(req));
+  setAuthCookies(res, session);
+  res.json(sessionView(session));
 }
 
 // POST /admin/auth/logout

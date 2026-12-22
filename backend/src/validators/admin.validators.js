@@ -5,7 +5,14 @@ import { PASSWORD_MAX_BYTES, PASSWORD_MIN_LENGTH } from '../utils/password.js';
 
 export const USERNAME_PATTERN = /^[a-zA-Z0-9._-]{3,32}$/;
 
-export const usernameSchema = z.string().regex(USERNAME_PATTERN, 'must be 3-32 characters: letters, digits, dot, dash or underscore');
+// Usernames ignore case: they are stored and looked up in lower case, without surrounding
+// spaces, so "Moamen" typed on a phone keyboard is the same account as "moamen".
+export const normalizeUsername = (username) => username.trim().toLowerCase();
+
+export const usernameSchema = z
+  .string()
+  .overwrite(normalizeUsername)
+  .regex(USERNAME_PATTERN, 'must be 3-32 characters: letters, digits, dot, dash or underscore');
 
 export const passwordSchema = z
   .string()

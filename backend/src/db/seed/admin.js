@@ -1,5 +1,5 @@
 import { hashPassword } from '../../utils/password.js';
-import { passwordSchema, usernameSchema, USERNAME_PATTERN } from '../../validators/admin.validators.js';
+import { normalizeUsername, passwordSchema, usernameSchema, USERNAME_PATTERN } from '../../validators/admin.validators.js';
 
 export { USERNAME_PATTERN };
 
@@ -14,9 +14,10 @@ export function checkAdminCredentials(username, password) {
 
 // Creates the admin, or (with resetPassword) sets a new password on an existing one.
 // Returns 'created' | 'updated' | 'exists'.
-export async function ensureAdmin(prisma, username, password, { resetPassword = false } = {}) {
-  const problem = checkAdminCredentials(username, password);
+export async function ensureAdmin(prisma, rawUsername, password, { resetPassword = false } = {}) {
+  const problem = checkAdminCredentials(rawUsername, password);
   if (problem) throw new Error(problem);
+  const username = normalizeUsername(rawUsername);
 
   const existing = await prisma.adminUser.findUnique({ where: { username } });
   if (existing && !resetPassword) return 'exists';
