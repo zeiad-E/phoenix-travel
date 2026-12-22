@@ -34,7 +34,10 @@ export async function update(actor, id, { username, password }) {
 
   const data = {};
   if (username !== undefined) data.username = username;
-  if (password !== undefined) data.passwordHash = await hashPassword(password); // slow: outside the transaction
+  if (password !== undefined) {
+    data.passwordHash = await hashPassword(password); // slow: outside the transaction
+    data.sessionVersion = { increment: 1 }; // ends every session started before this change
+  }
 
   try {
     return await transaction(async (tx) => {

@@ -27,8 +27,9 @@ export const ttlToSeconds = (ttl) => Number(ttl.slice(0, -1)) * UNIT_SECONDS[ttl
 export const accessTokenSeconds = ttlToSeconds(config.accessTokenTtl);
 export const refreshTokenSeconds = config.refreshTokenDays * UNIT_SECONDS.d;
 
+// `ver` is the admin's sessionVersion: a password change raises it, which ends the token at once.
 export function signAccess(admin) {
-  return jwt.sign({ username: admin.username }, secret, {
+  return jwt.sign({ username: admin.username, ver: admin.sessionVersion }, secret, {
     algorithm: ALGORITHM,
     subject: admin.id,
     issuer: ISSUER,
@@ -37,7 +38,7 @@ export function signAccess(admin) {
   });
 }
 
-// The token's claims ({ sub, username, ... }) if it is genuine and unexpired, else null.
+// The token's claims ({ sub, username, ver, ... }) if it is genuine and unexpired, else null.
 // Pinning the algorithm rejects unsigned ("none") and algorithm-swapped tokens.
 export function verifyAccess(token) {
   if (typeof token !== 'string' || token === '') return null;

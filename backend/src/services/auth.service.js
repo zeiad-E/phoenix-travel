@@ -11,11 +11,12 @@ import { hashRefreshToken, newRefreshToken, refreshTokenSeconds, signAccess, ver
 const invalidCredentials = () => unauthorized('INVALID_CREDENTIALS', 'Wrong username or password.');
 const invalidRefreshToken = () => unauthorized('INVALID_REFRESH_TOKEN', 'Your session has ended. Please sign in again.');
 
-// Issues a new access token and stores a new refresh token for `admin`.
+// Issues a new access token and stores a new refresh token for `admin`. Both carry the
+// admin's sessionVersion as read: if the password changed since, they are refused on first use.
 export async function createSession(admin, db) {
   const { token, tokenHash } = newRefreshToken();
   const expiresAt = new Date(Date.now() + refreshTokenSeconds * 1000);
-  await refreshTokens.create({ adminId: admin.id, tokenHash, expiresAt }, db);
+  await refreshTokens.create({ adminId: admin.id, tokenHash, sessionVersion: admin.sessionVersion, expiresAt }, db);
   return { admin, accessToken: signAccess(admin), refreshToken: token };
 }
 
@@ -25,8 +26,10 @@ export async function login(username, password) {
   const passwordOk = await verifyPassword(password, admin?.passwordHash ?? (await dummyPasswordHash()));
   if (!admin || !passwordOk) throw invalidCredentials();
 
+  // The session takes its version from the same read as the password hash just checked, so a
+  // password change that lands in the meantime still ends it.
   const signedIn = await adminUsers.touchLastLogin(admin.id);
-  return createSession(signedIn);
+  return createSession({ ...signedIn, sessionVersion: admin.sessionVersion });
 }
 
 // Swaps a valid refresh token for a new pair (rotation): the old token stops working at once.
@@ -37,7 +40,7 @@ export async function refresh(refreshToken) {
     const row = await refreshTokens.consume(hashRefreshToken(refreshToken), tx);
     if (!row) throw invalidRefreshToken();
     const admin = await adminUsers.findById(row.adminId, tx);
-    if (!admin) throw invalidRefreshToken();
+    if (!admin || admin.sessionVersion !== row.sessionVersion) throw invalidRefreshToken();
     return createSession(admin, tx);
   });
 }
@@ -50,11 +53,14 @@ export async function logout(refreshToken) {
 }
 
 // The admin behind a genuine, unexpired access token, or null. The account is loaded every
-// time, so a deleted admin is locked out at once rather than when the token expires.
+// time, so a deleted admin, or one whose password changed, is locked out at once rather than
+// when the token expires.
 export async function authenticate(accessToken) {
   const claims = verifyAccess(accessToken);
   if (!claims?.sub) return null;
-  return adminUsers.findById(claims.sub);
+  const admin = await adminUsers.findById(claims.sub);
+  if (!admin || admin.sessionVersion !== claims.ver) return null;
+  return admin;
 }
 
 // Signs an admin out on every device (after a password change).

@@ -5,11 +5,11 @@ import { hashRefreshToken, newRefreshToken, signAccess, ttlToSeconds, verifyAcce
 
 afterEach(() => vi.useRealTimers());
 
-const admin = { id: 'cadmin123', username: 'owner' };
+const admin = { id: 'cadmin123', username: 'owner', sessionVersion: 3 };
 
 describe('access tokens (JWT)', () => {
-  it('round-trips { sub, username }', () => {
-    expect(verifyAccess(signAccess(admin))).toMatchObject({ sub: 'cadmin123', username: 'owner' });
+  it('round-trips { sub, username, ver }', () => {
+    expect(verifyAccess(signAccess(admin))).toMatchObject({ sub: 'cadmin123', username: 'owner', ver: 3 });
   });
 
   it('uses HS256 and carries an expiry', () => {

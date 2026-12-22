@@ -92,25 +92,30 @@ enum MediaKind {
 // ──────────────────────────── Admin ─────────────────────────────
 
 model AdminUser {
-  id            String         @id @default(cuid())
-  username      String         @unique
-  passwordHash  String
-  lastLoginAt   DateTime?
-  refreshTokens RefreshToken[]
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  id             String         @id @default(cuid())
+  username       String         @unique
+  passwordHash   String
+  // Goes up by one on every password change. Tokens carry the version they were issued
+  // under, so every session started before the change stops working.
+  sessionVersion Int            @default(0)
+  lastLoginAt    DateTime?
+  refreshTokens  RefreshToken[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
 }
 
 // Login returns a short-lived JWT access token (never stored) and a random refresh token.
 // Only the refresh token's SHA-256 is stored here. Each refresh replaces the row, logout
-// deletes it, and a password change deletes all of that admin's rows.
+// deletes it, and a password change deletes all of that admin's rows. A row whose
+// sessionVersion is older than the admin's is refused, even if it was saved after the change.
 model RefreshToken {
-  id        String    @id @default(cuid())
-  tokenHash String    @unique
-  adminId   String
-  admin     AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
-  expiresAt DateTime
-  createdAt DateTime  @default(now())
+  id             String    @id @default(cuid())
+  tokenHash      String    @unique
+  adminId        String
+  admin          AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  sessionVersion Int
+  expiresAt      DateTime
+  createdAt      DateTime  @default(now())
 
   @@index([adminId])
   @@index([expiresAt])

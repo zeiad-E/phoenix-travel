@@ -1,7 +1,9 @@
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
+import { ensureAdmin } from '../../src/db/seed/admin.js';
 import * as adminUserService from '../../src/services/adminUser.service.js';
+import * as authService from '../../src/services/auth.service.js';
 import { prisma, resetData } from '../setup/db.js';
 import { PASSWORD, cookiesFrom, createAdmin, login } from '../setup/fixtures.js';
 
@@ -109,6 +111,49 @@ describe('PATCH /admin/admins/:id', () => {
     }
     const r = await request(app).post('/api/v1/admin/auth/refresh').set('Cookie', `px_rt=${fresh.px_rt.value}`);
     expect(r.status).toBe(200);
+  });
+});
+
+describe('a password change ends every session started before it', () => {
+  const REFRESH = '/api/v1/admin/auth/refresh';
+  const ME = '/api/v1/admin/auth/me';
+
+  it('an access token issued before the change → 401 at once', async () => {
+    const second = await createAdmin('second');
+    const secondSession = await login(app, 'second');
+    await as(ownerSession).patch(`${ADMINS}/${second.id}`, { password: 'brand-new-pass' });
+    expect((await as(secondSession).get(ADMINS)).status).toBe(401);
+  });
+
+  it('a session built from a read taken before the change cannot be used', async () => {
+    // A login or refresh that loaded the admin just before the change, then saved its token after.
+    const second = await createAdmin('second');
+    const staleRead = await prisma.adminUser.findUnique({ where: { id: second.id } });
+    await as(ownerSession).patch(`${ADMINS}/${second.id}`, { password: 'brand-new-pass' });
+    const stale = await authService.createSession(staleRead);
+
+    expect((await request(app).post(REFRESH).set('Cookie', `px_rt=${stale.refreshToken}`)).status).toBe(401);
+    expect((await request(app).get(ME).set('Authorization', `Bearer ${stale.accessToken}`)).status).toBe(401);
+  });
+
+  it('a login with the old password racing the change cannot keep a session', async () => {
+    const second = await createAdmin('second');
+    const change = as(ownerSession)
+      .patch(`${ADMINS}/${second.id}`, { password: 'brand-new-pass' })
+      .then((res) => res);
+    await new Promise((resolve) => setTimeout(resolve, 150)); // the change is hashing its new password
+    const racing = await login(app, 'second', PASSWORD);
+    expect((await change).status).toBe(200);
+
+    expect((await request(app).post(REFRESH).set('Cookie', racing.refreshCookie)).status).toBe(401);
+    expect((await request(app).get(ME).set('Cookie', racing.accessCookie)).status).toBe(401);
+  });
+
+  it('admin:create resetting a password ends older sessions too', async () => {
+    const before = await login(app, 'owner');
+    await ensureAdmin(prisma, 'owner', 'brand-new-pass', { resetPassword: true });
+    expect((await request(app).get(ME).set('Cookie', before.accessCookie)).status).toBe(401);
+    expect((await request(app).post(REFRESH).set('Cookie', before.refreshCookie)).status).toBe(401);
   });
 });
 

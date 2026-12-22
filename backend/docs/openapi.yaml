@@ -188,8 +188,7 @@ paths:
       summary: Edit an admin
       description: |
         Changes the username, the password, or both. A new password signs that admin out on every device
-        (their refresh tokens are deleted; an access token already issued keeps working until it expires,
-        at most 15 minutes). Admins who change their own password stay signed in on this device: the
+        at once, access tokens included. Admins who change their own password stay signed in on this device: the
         response sets fresh `px_at` and `px_rt` cookies.
       operationId: updateAdmin
       security: [{ adminCookie: [] }, { adminBearer: [] }]

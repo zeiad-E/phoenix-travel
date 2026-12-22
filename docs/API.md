@@ -40,7 +40,7 @@ Public endpoints need no login. Endpoints under `/api/v1/admin/...` need a signe
 - A wrong password and an unknown username get the same answer (`401 INVALID_CREDENTIALS`), so the login page does not reveal which usernames exist.
 - Failed logins are limited to **5 per username and 20 in total per IP every 15 minutes** (`429 TOO_MANY_ATTEMPTS`). Successful logins do not count.
 - Only a hash of each refresh token is stored, so a stolen database copy cannot be used to sign in.
-- Changing an admin's password signs that admin out on every device (an access token already issued still works until it expires, at most 15 minutes). Deleting an admin locks them out at once.
+- Changing an admin's password signs that admin out on every device at once, access tokens included, even a login or refresh that was running at that moment. Deleting an admin locks them out at once too.
 - The dashboard should refresh **once at a time**: two tabs refreshing with the same token at the same moment get one success and one `401`.
 - In production the cookies are also `Secure`, so the site must be served over HTTPS.
 
