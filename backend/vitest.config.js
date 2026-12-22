@@ -8,5 +8,8 @@ export default defineConfig({
     globalSetup: ['tests/setup/global.js'],
     // Integration files share one test database, so they run one after another.
     fileParallelism: false,
+    // Sign-in tests hash passwords with bcrypt (cost 12, ~250 ms each, on purpose), so a test
+    // with several logins can pass vitest's 5 s default on a busy machine.
+    testTimeout: 20_000,
   },
 });
