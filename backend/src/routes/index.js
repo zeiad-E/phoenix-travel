@@ -5,11 +5,13 @@ import { requireJsonBody } from '../middlewares/requireJsonBody.js';
 import { adminUsersRoutes } from './admin/adminUsers.routes.js';
 import { adminCategoriesRoutes } from './admin/categories.routes.js';
 import { adminHotelsRoutes } from './admin/hotels.routes.js';
+import { adminItemPartRoutes, adminItemsRoutes } from './admin/items.routes.js';
 import { authRoutes } from './admin/auth.routes.js';
 import { adminSettingsRoutes } from './admin/settings.routes.js';
 import { categoriesRoutes } from './public/categories.routes.js';
 import { healthRoutes } from './public/health.routes.js';
 import { hotelsRoutes } from './public/hotels.routes.js';
+import { itemsRoutes } from './public/items.routes.js';
 import { settingsRoutes } from './public/settings.routes.js';
 
 // Every route module of the API, by the path it is mounted at. To add a resource, write
@@ -24,6 +26,7 @@ const PUBLIC_MODULES = [
   ['/settings', settingsRoutes],
   ['/categories', categoriesRoutes],
   ['/hotels', hotelsRoutes],
+  ['/items', itemsRoutes],
 ];
 
 // Sign-in routes under /api/v1/admin/auth. They sit in front of the admin guard, because
@@ -37,6 +40,8 @@ const ADMIN_MODULES = [
   ['/settings', adminSettingsRoutes],
   ['/categories', adminCategoriesRoutes],
   ['/hotels', adminHotelsRoutes],
+  ['/items', adminItemsRoutes],
+  ...adminItemPartRoutes, // /routes, /slots, /price-rules, /blocks
 ];
 
 export function createApiRouter() {

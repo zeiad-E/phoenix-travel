@@ -1,3 +1,5 @@
+import { Prisma } from '../generated/prisma/client.ts';
+
 // Query fragments shared by the catalog models.
 
 // What a visitor may see: active, not archived, in an active category and (for hotel rooms)
@@ -18,3 +20,12 @@ export const ITEM_CARD_INCLUDE = Object.freeze({
 });
 
 export const ITEM_ORDER = Object.freeze([{ sortOrder: 'asc' }, { createdAt: 'asc' }]);
+
+export const MEDIA_ORDER = Object.freeze([{ isCover: 'desc' }, { sortOrder: 'asc' }]);
+
+// Prisma refuses a plain null for a nullable Json column; DbNull stores SQL NULL.
+export function withDbNulls(data, jsonKeys) {
+  const out = { ...data };
+  for (const key of jsonKeys) if (out[key] === null) out[key] = Prisma.DbNull;
+  return out;
+}

@@ -595,6 +595,567 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /items/{slug}:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+    get:
+      tags: [Catalog]
+      summary: An item's page
+      description: |
+        Everything the item's page shows, in the visitor's language: photos, hotel, routes or time slots,
+        details for its booking mode, upcoming period prices, and the deposit and policy (the item's own,
+        else its category's). `bookable` is false for inquiry categories, WhatsApp-only items and items
+        with no price; show a WhatsApp button with `whatsappMessage` instead. Archived and hidden items,
+        and rooms of a hidden hotel, answer 404 `ITEM_NOT_FOUND`.
+      operationId: getItem
+      parameters:
+        - $ref: '#/components/parameters/Lang'
+      responses:
+        '200':
+          description: The item.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item: { $ref: '#/components/schemas/ItemPage' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/items:
+    get:
+      tags: [Admin catalog]
+      summary: Items, a page at a time
+      description: Archived items appear only with `archived=true`. `q` searches names in every language.
+      operationId: adminListItems
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - { name: categoryId, in: query, schema: { type: string } }
+        - { name: hotelId, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: archived, in: query, schema: { type: string, enum: ['true', 'false'] } }
+      responses:
+        '200':
+          description: One page of items.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/AdminItemRow' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Admin catalog]
+      summary: Add an item
+      description: |
+        The category's booking mode decides the rules: hotel room types (STOCK) need `hotelId` and other
+        items must not have one; apartments (UNIT) always have `stockQuantity` 1; only activities take a
+        `capacity`; `priceUnit` defaults to the mode's first unit; `details` are checked against the mode's
+        shape (see ItemDetails).
+      operationId: adminCreateItem
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/ItemInput' }
+                - { type: object, required: [categoryId, name] }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminItemResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/SlugTaken' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+
+  /admin/items/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Admin catalog]
+      summary: One item, with its parts
+      operationId: adminGetItem
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200':
+          description: The item.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminItemResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Admin catalog]
+      summary: Edit an item
+      description: Send only the fields to change; `details` is replaced whole. The category may change only to one with the same booking mode.
+      operationId: adminUpdateItem
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ItemInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminItemResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/SlugTaken' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    delete:
+      tags: [Admin catalog]
+      summary: Delete or archive an item
+      description: An item with bookings is archived (hidden, kept for its bookings) and answers 200; otherwise it is deleted with its parts and answers 204.
+      operationId: adminDeleteItem
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200':
+          description: The item has bookings, so it was archived.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [archived]
+                properties:
+                  archived: { type: boolean, const: true }
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/items/{id}/duplicate:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Admin catalog]
+      summary: Copy an item
+      description: A hidden copy named "… (copy)" with the same photos, routes, time slots and period prices (not blocked dates), slug `<slug>-copy`.
+      operationId: adminDuplicateItem
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '201':
+          description: The copy.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminItemResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/items/{id}/routes:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Admin catalog]
+      summary: An item's routes
+      description: Only for vehicles (ROUTE).
+      operationId: adminListRoutes
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200':
+          description: The routes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/AdminRoute' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: "The item is not one of vehicles (ROUTE) (`WRONG_BOOKING_MODE`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    post:
+      tags: [Admin catalog]
+      summary: Add a route
+      operationId: adminCreateRoute
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RouteCreate' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [route]
+                properties:
+                  route: { $ref: '#/components/schemas/AdminRoute' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422':
+          description: "The item is not one of vehicles (ROUTE) (`WRONG_BOOKING_MODE`)"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/routes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [Admin catalog]
+      summary: Edit a route
+      operationId: adminUpdateRoute
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RouteInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [route]
+                properties:
+                  route: { $ref: '#/components/schemas/AdminRoute' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    delete:
+      tags: [Admin catalog]
+      summary: Delete a route
+      operationId: adminDeleteRoute
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/items/{id}/slots:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Admin catalog]
+      summary: An item's time slots
+      description: Only for activities (ACTIVITY).
+      operationId: adminListSlots
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200':
+          description: The time slots.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/AdminSlot' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: "The item is not one of activities (ACTIVITY) (`WRONG_BOOKING_MODE`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    post:
+      tags: [Admin catalog]
+      summary: Add a time slot
+      operationId: adminCreateSlot
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SlotCreate' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [slot]
+                properties:
+                  slot: { $ref: '#/components/schemas/AdminSlot' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: "Another active slot starts at the same time (`SLOT_TIME_TAKEN`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422':
+          description: "The item is not one of activities (ACTIVITY) (`WRONG_BOOKING_MODE`)"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/slots/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [Admin catalog]
+      summary: Edit a time slot
+      operationId: adminUpdateSlot
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SlotInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [slot]
+                properties:
+                  slot: { $ref: '#/components/schemas/AdminSlot' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: "Another active slot starts at the same time (`SLOT_TIME_TAKEN`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    delete:
+      tags: [Admin catalog]
+      summary: Delete a time slot
+      operationId: adminDeleteSlot
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: "The slot has bookings (`SLOT_HAS_BOOKINGS`); deactivate it instead."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/items/{id}/price-rules:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Admin catalog]
+      summary: An item's period prices
+      description: Only for rooms and apartments (STOCK, UNIT).
+      operationId: adminListPriceRules
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200':
+          description: The period prices.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/AdminPriceRule' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: "The item is not one of rooms and apartments (STOCK, UNIT) (`WRONG_BOOKING_MODE`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    post:
+      tags: [Admin catalog]
+      summary: Add a period price
+      operationId: adminCreatePriceRule
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PriceRuleCreate' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [priceRule]
+                properties:
+                  priceRule: { $ref: '#/components/schemas/AdminPriceRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: "The dates overlap another period price of the item (`PRICE_RULE_OVERLAP`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422':
+          description: "The item is not one of rooms and apartments (STOCK, UNIT) (`WRONG_BOOKING_MODE`)"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/price-rules/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [Admin catalog]
+      summary: Edit a period price
+      operationId: adminUpdatePriceRule
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PriceRuleInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [priceRule]
+                properties:
+                  priceRule: { $ref: '#/components/schemas/AdminPriceRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: "The dates overlap another period price of the item (`PRICE_RULE_OVERLAP`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    delete:
+      tags: [Admin catalog]
+      summary: Delete a period price
+      operationId: adminDeletePriceRule
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/items/{id}/blocks:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Admin catalog]
+      summary: An item's blocked datess
+      description: Only for rooms and apartments (STOCK, UNIT).
+      operationId: adminListBlocks
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200':
+          description: The blocked datess.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/AdminBlock' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: "The item is not one of rooms and apartments (STOCK, UNIT) (`WRONG_BOOKING_MODE`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    post:
+      tags: [Admin catalog]
+      summary: Add a blocked dates
+      operationId: adminCreateBlock
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BlockCreate' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [block]
+                properties:
+                  block: { $ref: '#/components/schemas/AdminBlock' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422':
+          description: "The item is not one of rooms and apartments (STOCK, UNIT) (`WRONG_BOOKING_MODE`); or more units than the item has (`BLOCK_EXCEEDS_STOCK`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/blocks/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [Admin catalog]
+      summary: Edit a blocked dates
+      operationId: adminUpdateBlock
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BlockInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [block]
+                properties:
+                  block: { $ref: '#/components/schemas/AdminBlock' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422':
+          description: "More units than the item has (`BLOCK_EXCEEDS_STOCK`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [Admin catalog]
+      summary: Delete a blocked dates
+      operationId: adminDeleteBlock
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     adminCookie:
@@ -1020,6 +1581,297 @@ components:
       required: [hotel]
       properties:
         hotel: { $ref: '#/components/schemas/AdminHotel' }
+    ItemDetails:
+      description: |
+        Display fields per booking mode. Amenity and feature values are keys the frontend translates.
+        Unknown fields are refused.
+      oneOf:
+        - title: UNIT (apartment)
+          type: object
+          additionalProperties: false
+          required: [rooms, beds, bathrooms, maxGuests]
+          properties:
+            building: { $ref: '#/components/schemas/LocalizedText' }
+            apartmentNo: { type: string, maxLength: 20 }
+            rooms: { type: integer, minimum: 0, maximum: 20 }
+            beds: { type: integer, minimum: 1, maximum: 50 }
+            bathrooms: { type: integer, minimum: 0, maximum: 20 }
+            maxGuests: { type: integer, minimum: 1, maximum: 50 }
+            floor: { type: integer, minimum: -5, maximum: 200 }
+            view: { type: string, enum: [sea, street, garden, other] }
+            amenities: { type: array, items: { type: string, example: air-conditioning } }
+            beachDistanceM: { type: integer, minimum: 0 }
+        - title: STOCK (hotel room type)
+          type: object
+          additionalProperties: false
+          required: [maxGuests]
+          properties:
+            maxGuests: { type: integer, minimum: 1, maximum: 50 }
+            bedType: { $ref: '#/components/schemas/LocalizedText' }
+            features: { type: array, items: { type: string, example: sea-view } }
+        - title: ROUTE (vehicle)
+          type: object
+          additionalProperties: false
+          required: [seats, luggage]
+          properties:
+            seats: { type: integer, minimum: 1, maximum: 100 }
+            luggage: { type: integer, minimum: 0, maximum: 200 }
+        - title: ACTIVITY (trip, ticket, ride)
+          type: object
+          additionalProperties: false
+          properties:
+            durationMinutes: { type: integer, minimum: 1 }
+            minAge: { type: integer, minimum: 0, maximum: 99 }
+            meetingPoint: { $ref: '#/components/schemas/LocalizedText' }
+            transportIncluded: { type: boolean }
+        - title: INQUIRY (WhatsApp only)
+          type: object
+          additionalProperties: false
+          properties:
+            indicativePrice: { $ref: '#/components/schemas/LocalizedText' }
+            schedule: { $ref: '#/components/schemas/LocalizedText' }
+
+    ItemPage:
+      allOf:
+        - { $ref: '#/components/schemas/ItemCard' }
+        - type: object
+          properties:
+            description: { type: string }
+            included: { type: array, items: { type: string } }
+            excluded: { type: array, items: { type: string } }
+            address: { type: string }
+            lat: { type: [number, 'null'] }
+            lng: { type: [number, 'null'] }
+            childPrice: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
+            availableFrom: { type: [string, 'null'], format: date }
+            availableTo: { type: [string, 'null'], format: date, description: 'First day no longer available.' }
+            minNights: { type: integer }
+            checkInTime: { type: [string, 'null'], example: '09:00' }
+            checkOutTime: { type: [string, 'null'] }
+            details: { type: object, description: 'ItemDetails for the mode, with text in the visitor''s language.' }
+            deposit:
+              type: object
+              properties:
+                type: { type: [string, 'null'], enum: [NONE, FIXED, PERCENT, null] }
+                value: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
+            policy: { type: string }
+            media: { type: array, items: { $ref: '#/components/schemas/PublicMedia' } }
+            hotel:
+              type: [object, 'null']
+              properties:
+                slug: { type: string }
+                name: { type: string }
+                stars: { type: [integer, 'null'] }
+            routes:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string }
+                  from: { type: string }
+                  to: { type: string }
+                  price: { $ref: '#/components/schemas/Money' }
+                  roundTripPrice: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
+            timeSlots:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string }
+                  startTime: { type: string, example: '19:00' }
+                  label: { type: string }
+            priceRules:
+              type: array
+              description: Period prices that have not ended yet.
+              items:
+                type: object
+                properties:
+                  startDate: { type: string, format: date }
+                  endDate: { type: string, format: date }
+                  price: { $ref: '#/components/schemas/Money' }
+                  label: { type: [string, 'null'] }
+            whatsappMessage: { type: string, example: "Hello, I'd like to book: Yacht Day Trip" }
+            seo:
+              type: object
+              properties:
+                title: { type: string }
+                description: { type: string }
+
+    ItemInput:
+      type: object
+      properties:
+        categoryId: { type: string }
+        hotelId: { type: [string, 'null'], description: 'Required for hotel room types (STOCK), not allowed otherwise.' }
+        slug: { type: string, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$', maxLength: 80 }
+        name: { $ref: '#/components/schemas/LocalizedText', description: 'Every language required.' }
+        summary: { $ref: '#/components/schemas/LocalizedText' }
+        description: { $ref: '#/components/schemas/LocalizedText' }
+        included: { $ref: '#/components/schemas/TextList' }
+        excluded: { $ref: '#/components/schemas/TextList' }
+        address: { $ref: '#/components/schemas/LocalizedText' }
+        lat: { type: [number, 'null'] }
+        lng: { type: [number, 'null'] }
+        basePrice: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }], description: 'null = price on request.' }
+        childPrice: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
+        priceUnit:
+          type: string
+          enum: [PER_NIGHT, PER_PERSON, PER_TICKET, PER_RIDE, PER_TRIP, PER_VEHICLE]
+          description: 'STOCK/UNIT: PER_NIGHT · ROUTE: PER_VEHICLE, PER_TRIP · ACTIVITY: PER_PERSON, PER_TICKET, PER_RIDE · INQUIRY: any.'
+        availableFrom: { type: [string, 'null'], format: date }
+        availableTo: { type: [string, 'null'], format: date }
+        stockQuantity: { type: integer, minimum: 1, maximum: 1000, description: 'Rooms of this type. Always 1 for apartments.' }
+        capacity: { type: [integer, 'null'], minimum: 1, description: 'Activities only: places per date and slot; null = unlimited.' }
+        minNights: { type: integer, minimum: 1, maximum: 365 }
+        checkInTime: { type: [string, 'null'], example: '09:00' }
+        checkOutTime: { type: [string, 'null'], example: '09:00' }
+        whatsappOnly: { type: boolean }
+        details: { $ref: '#/components/schemas/ItemDetails' }
+        policy: { oneOf: [{ $ref: '#/components/schemas/LocalizedText' }, { type: 'null' }], description: "null = the category's policy." }
+        depositType: { type: [string, 'null'], enum: [NONE, FIXED, PERCENT, null], description: "null = the category's deposit." }
+        depositValue: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
+        active: { type: boolean }
+        featured: { type: boolean }
+        sortOrder: { type: integer }
+        seo: { $ref: '#/components/schemas/Seo' }
+
+    AdminItemRef:
+      type: object
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        name: { $ref: '#/components/schemas/LocalizedText' }
+
+    AdminItemRow:
+      type: object
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        name: { $ref: '#/components/schemas/LocalizedText' }
+        category:
+          allOf:
+            - { $ref: '#/components/schemas/AdminItemRef' }
+            - type: object
+              properties:
+                bookingMode: { type: string, enum: [STOCK, UNIT, ROUTE, ACTIVITY, INQUIRY] }
+        hotel: { oneOf: [{ $ref: '#/components/schemas/AdminItemRef' }, { type: 'null' }] }
+        cover: { oneOf: [{ $ref: '#/components/schemas/AdminMedia' }, { type: 'null' }] }
+        priceUnit: { type: string }
+        basePrice: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
+        active: { type: boolean }
+        featured: { type: boolean }
+        whatsappOnly: { type: boolean }
+        sortOrder: { type: integer }
+        archivedAt: { type: [string, 'null'], format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdminItem:
+      allOf:
+        - { $ref: '#/components/schemas/ItemInput' }
+        - type: object
+          properties:
+            id: { type: string }
+            category:
+              allOf:
+                - { $ref: '#/components/schemas/AdminItemRef' }
+                - type: object
+                  properties:
+                    bookingMode: { type: string, enum: [STOCK, UNIT, ROUTE, ACTIVITY, INQUIRY] }
+            hotel: { oneOf: [{ $ref: '#/components/schemas/AdminItemRef' }, { type: 'null' }] }
+            media: { type: array, items: { $ref: '#/components/schemas/AdminMediaLink' } }
+            routes: { type: array, items: { $ref: '#/components/schemas/AdminRoute' } }
+            timeSlots: { type: array, items: { $ref: '#/components/schemas/AdminSlot' } }
+            priceRules: { type: array, items: { $ref: '#/components/schemas/AdminPriceRule' } }
+            blocks: { type: array, items: { $ref: '#/components/schemas/AdminBlock' } }
+            bookingCount: { type: integer }
+            archivedAt: { type: [string, 'null'], format: date-time }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+
+    AdminItemResponse:
+      type: object
+      required: [item]
+      properties:
+        item: { $ref: '#/components/schemas/AdminItem' }
+
+    RouteInput:
+      type: object
+      properties:
+        from: { $ref: '#/components/schemas/LocalizedText', description: 'Every language required.' }
+        to: { $ref: '#/components/schemas/LocalizedText', description: 'Every language required.' }
+        price: { $ref: '#/components/schemas/Money' }
+        roundTripPrice: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
+        active: { type: boolean }
+        sortOrder: { type: integer }
+    RouteCreate:
+      allOf:
+        - { $ref: '#/components/schemas/RouteInput' }
+        - { type: object, required: [from, to, price] }
+    AdminRoute:
+      allOf:
+        - { $ref: '#/components/schemas/RouteInput' }
+        - type: object
+          properties:
+            id: { type: string }
+            itemId: { type: string }
+
+    SlotInput:
+      type: object
+      properties:
+        startTime: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$', example: '19:00' }
+        label: { oneOf: [{ $ref: '#/components/schemas/LocalizedText' }, { type: 'null' }] }
+        active: { type: boolean }
+        sortOrder: { type: integer }
+    SlotCreate:
+      allOf:
+        - { $ref: '#/components/schemas/SlotInput' }
+        - { type: object, required: [startTime] }
+    AdminSlot:
+      allOf:
+        - { $ref: '#/components/schemas/SlotInput' }
+        - type: object
+          properties:
+            id: { type: string }
+            itemId: { type: string }
+
+    PriceRuleInput:
+      type: object
+      description: The nightly price for nights from startDate up to (not including) endDate.
+      properties:
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        price: { $ref: '#/components/schemas/Money' }
+        label: { type: [string, 'null'], maxLength: 60 }
+    PriceRuleCreate:
+      allOf:
+        - { $ref: '#/components/schemas/PriceRuleInput' }
+        - { type: object, required: [startDate, endDate, price] }
+    AdminPriceRule:
+      allOf:
+        - { $ref: '#/components/schemas/PriceRuleInput' }
+        - type: object
+          properties:
+            id: { type: string }
+            itemId: { type: string }
+
+    BlockInput:
+      type: object
+      description: Units taken out of sale for nights from startDate up to (not including) endDate.
+      properties:
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        quantity: { type: integer, minimum: 1, default: 1, description: "At most the item's stockQuantity." }
+        note: { type: [string, 'null'], maxLength: 200 }
+    BlockCreate:
+      allOf:
+        - { $ref: '#/components/schemas/BlockInput' }
+        - { type: object, required: [startDate, endDate] }
+    AdminBlock:
+      allOf:
+        - { $ref: '#/components/schemas/BlockInput' }
+        - type: object
+          properties:
+            id: { type: string }
+            itemId: { type: string }
   responses:
     BadRequest:
       description: The request is invalid (`VALIDATION_FAILED`, `INVALID_JSON`).
