@@ -6,13 +6,16 @@ import { withDbNulls } from './catalogQueries.js';
 const ORDER = [{ sortOrder: 'asc' }, { startTime: 'asc' }];
 
 export const listForItem = (itemId) => prisma.timeSlot.findMany({ where: { itemId }, orderBy: ORDER });
-export const findById = (id) => prisma.timeSlot.findUnique({ where: { id } });
+export const findById = (id, db = prisma) => db.timeSlot.findUnique({ where: { id } });
 
-// Another active slot of the item starting at `startTime`.
-export const findActiveAt = (itemId, startTime, exceptId) =>
-  prisma.timeSlot.findFirst({ where: { itemId, startTime, active: true, id: exceptId ? { not: exceptId } : undefined } });
+// The item's slots starting at `startTime`, other than `exceptId`, each with its booking count.
+export const listAt = (itemId, startTime, exceptId, db = prisma) =>
+  db.timeSlot.findMany({
+    where: { itemId, startTime, id: exceptId ? { not: exceptId } : undefined },
+    select: { active: true, _count: { select: { bookings: true } } },
+  });
 
-export const countBookings = (id) => prisma.booking.count({ where: { timeSlotId: id } });
-export const create = (data) => prisma.timeSlot.create({ data: withDbNulls(data, ['label']) });
-export const update = (id, data) => prisma.timeSlot.update({ where: { id }, data: withDbNulls(data, ['label']) });
+export const countBookings = (id, db = prisma) => db.booking.count({ where: { timeSlotId: id } });
+export const create = (data, db = prisma) => db.timeSlot.create({ data: withDbNulls(data, ['label']) });
+export const update = (id, data, db = prisma) => db.timeSlot.update({ where: { id }, data: withDbNulls(data, ['label']) });
 export const remove = (id) => prisma.timeSlot.delete({ where: { id } });

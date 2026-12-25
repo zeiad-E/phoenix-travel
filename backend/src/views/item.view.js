@@ -57,7 +57,7 @@ export function itemPageView(item, lang) {
     deposit: ownDeposit
       ? { type: item.depositType, value: priceOut(item.depositValue) }
       : { type: category.depositType, value: priceOut(category.depositValue) },
-    policy: localize(item.policy ?? category.policy, lang),
+    policy: localize(item.policy, lang) || localize(category.policy, lang),
     media: orderedMedia(item.media).map((media) => publicMediaView(media, lang)),
     hotel: item.hotel ? { slug: item.hotel.slug, name: localize(item.hotel.name, lang), stars: item.hotel.stars } : null,
     routes: item.routes.map((route) => ({

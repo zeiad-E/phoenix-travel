@@ -21,6 +21,9 @@ export const moneySchema = z
   .refine((value) => /^\d{1,8}(\.\d{1,2})?$/.test(value), 'must be an amount in EGP with at most 2 decimals, e.g. 1250.00')
   .transform((value) => money(value).toFixed(2));
 
+// A price that must be paid: 0 would sell the item for free.
+export const priceSchema = moneySchema.refine((value) => Number(value) > 0, 'must be more than 0');
+
 export const dateOnlySchema = z.string().refine(isDateOnly, 'must be a date, YYYY-MM-DD');
 export const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be a time, HH:MM');
 

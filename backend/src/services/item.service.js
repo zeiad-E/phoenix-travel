@@ -45,6 +45,9 @@ async function modeProblems(mode, final, changes) {
   if (!PRICE_UNITS_BY_MODE[mode].includes(final.priceUnit)) {
     add('priceUnit', `must be one of ${PRICE_UNITS_BY_MODE[mode].join(', ')} for this category`);
   }
+  if (mode === 'ROUTE' && final.basePrice !== null && final.basePrice !== undefined) {
+    add('basePrice', 'a vehicle has no base price: set the price of each route');
+  }
   if (mode !== 'ACTIVITY' && final.capacity !== null && final.capacity !== undefined) add('capacity', 'only activities have a capacity');
   if (final.availableFrom && final.availableTo && final.availableFrom >= final.availableTo) {
     add('availableTo', 'must be after availableFrom');

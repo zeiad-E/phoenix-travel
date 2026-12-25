@@ -133,6 +133,23 @@ describe('admin items: create and edit', () => {
     expect(res.body.item).toMatchObject({ capacity: 40, childPrice: '600.00', priceUnit: 'PER_PERSON' });
   });
 
+  it('a vehicle has no base price: its routes carry the prices', async () => {
+    const taxi = { categoryId: transport.id, name: lt('Taxi'), details: { seats: 4, luggage: 2 } };
+    const res = await admin.post(ADMIN, { ...taxi, basePrice: 100 });
+    expect(res.status).toBe(400);
+    expect(res.body.error.details[0].path).toBe('body.basePrice');
+    const created = await admin.post(ADMIN, { ...taxi, basePrice: null });
+    expect(created.status).toBe(201);
+    expect((await admin.patch(`${ADMIN}/${created.body.item.id}`, { basePrice: 100 })).status).toBe(400);
+  });
+
+  it('a base price is above 0 or null; a child may go free', async () => {
+    expect((await admin.post(ADMIN, newApartment({ basePrice: 0 }))).status).toBe(400);
+    const { id } = (await admin.post(ADMIN, newApartment({ basePrice: null }))).body.item;
+    expect((await admin.patch(`${ADMIN}/${id}`, { basePrice: '0.00' })).status).toBe(400);
+    expect((await admin.patch(`${ADMIN}/${id}`, { basePrice: '0.01', childPrice: 0 })).body.item).toMatchObject({ basePrice: '0.01', childPrice: '0.00' });
+  });
+
   it('lists items with filters and pages; archived ones only on request', async () => {
     for (let i = 1; i <= 3; i += 1) await makeItem(apartments, { slug: `apt-${i}`, sortOrder: i, name: lt(`Apartment ${i}`) });
     await makeItem(apartments, { slug: 'apt-old', archivedAt: new Date() });
@@ -220,6 +237,15 @@ describe('public item page', () => {
   it('an item deposit overrides the category one', async () => {
     await makeItem(apartments, { slug: 'own-deposit', depositType: 'NONE' });
     expect((await request(app).get('/api/v1/items/own-deposit')).body.item.deposit).toEqual({ type: 'NONE', value: null });
+  });
+
+  it("an item policy replaces the category's, unless it is blank", async () => {
+    const policies = { own: lt('No refunds.'), empty: {}, blank: { en: '', ar: '' } };
+    for (const [slug, policy] of Object.entries(policies)) await makeItem(apartments, { slug, policy });
+    const shown = async (slug) => (await request(app).get(`/api/v1/items/${slug}`)).body.item.policy;
+    expect(await shown('own')).toBe('No refunds.');
+    expect(await shown('empty')).toBe('Free cancellation up to 48 hours.');
+    expect(await shown('blank')).toBe('Free cancellation up to 48 hours.');
   });
 
   it('INQUIRY item bookable=false with whatsappMessage', async () => {

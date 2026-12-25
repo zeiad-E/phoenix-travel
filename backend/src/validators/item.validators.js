@@ -8,6 +8,7 @@ import {
   lngSchema,
   moneySchema,
   optionalText,
+  priceSchema,
   requiredText,
   seoSchema,
   slugSchema,
@@ -32,7 +33,7 @@ const fields = {
   address: optionalText(300),
   lat: latSchema.nullable(),
   lng: lngSchema.nullable(),
-  basePrice: moneySchema.nullable(),
+  basePrice: priceSchema.nullable(),
   childPrice: moneySchema.nullable(),
   priceUnit: z.enum(PRICE_UNITS),
   availableFrom: dateOnlySchema.nullable(),
@@ -81,7 +82,7 @@ function bodies(shape, required) {
 const sortOrder = z.number().int().min(-10000).max(10000);
 
 export const RouteBody = bodies(
-  { from: requiredText(), to: requiredText(), price: moneySchema, roundTripPrice: moneySchema.nullable(), active: z.boolean(), sortOrder },
+  { from: requiredText(), to: requiredText(), price: priceSchema, roundTripPrice: priceSchema.nullable(), active: z.boolean(), sortOrder },
   ['from', 'to', 'price'],
 );
 

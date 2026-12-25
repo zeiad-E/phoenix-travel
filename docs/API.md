@@ -75,7 +75,7 @@ Every error has the same shape:
 | 409 | `CATEGORY_NOT_EMPTY` / `HOTEL_NOT_EMPTY` | It still has items (archived ones count). Hide it instead. |
 | 409 | `MEDIA_IN_USE` | An item, hotel or category uses this media. |
 | 409 | `PRICE_RULE_OVERLAP` | The dates overlap another period price of the item. |
-| 409 | `SLOT_TIME_TAKEN` / `SLOT_HAS_BOOKINGS` | Another active slot starts then / the slot is booked, so deactivate it instead. |
+| 409 | `SLOT_TIME_TAKEN` / `SLOT_HAS_BOOKINGS` | Another active slot, or a deactivated one with bookings (reactivate it), starts then / the slot is booked: it cannot be deleted or moved to another time, so deactivate it instead. |
 | 409 | `ALREADY_EXISTS` | A unique value (e.g. a slug) is already taken. |
 | 409 | `REFERENCE_CONFLICT` | The record is linked to other data. |
 | 409 | `USERNAME_TAKEN` | Another admin already uses this username. |

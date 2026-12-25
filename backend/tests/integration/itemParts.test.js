@@ -1,6 +1,7 @@
 import request from 'supertest';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.js';
+import { lockRow } from '../../src/models/item.model.js';
 import { prisma, resetData } from '../setup/db.js';
 import { createAdmin, login, lt, makeBooking, makeCategory, makeHotel, makeItem } from '../setup/fixtures.js';
 
@@ -56,6 +57,14 @@ describe('vehicle routes', () => {
     }
     expect((await admin.post('/api/v1/admin/items/no-such-item/routes', { from: lt('A'), to: lt('B'), price: 1 })).status).toBe(404);
   });
+
+  it('a route is never free: prices of 0 → 400', async () => {
+    const route = { from: lt('A'), to: lt('B'), price: 100 };
+    expect((await admin.post(items(taxi, 'routes'), { ...route, price: 0 })).status).toBe(400);
+    expect((await admin.post(items(taxi, 'routes'), { ...route, roundTripPrice: '0.00' })).status).toBe(400);
+    const { id } = (await admin.post(items(taxi, 'routes'), route)).body.route;
+    expect((await admin.patch(`/api/v1/admin/routes/${id}`, { price: 0 })).status).toBe(400);
+  });
 });
 
 describe('time slots', () => {
@@ -91,6 +100,47 @@ describe('time slots', () => {
 
     const free = (await admin.post(items(safari, 'slots'), { startTime: '15:00' })).body.slot;
     expect((await admin.delete(`/api/v1/admin/slots/${free.id}`)).status).toBe(204);
+  });
+
+  it('a time held by a deactivated slot with bookings → 409 SLOT_TIME_TAKEN', async () => {
+    const booked = (await admin.post(items(safari, 'slots'), { startTime: '19:00' })).body.slot;
+    await makeBooking(safari, { timeSlotId: booked.id, endDate: null });
+    await admin.patch(`/api/v1/admin/slots/${booked.id}`, { active: false });
+
+    const again = await admin.post(items(safari, 'slots'), { startTime: '19:00' });
+    expect(again.status).toBe(409);
+    expect(again.body.error).toMatchObject({ code: 'SLOT_TIME_TAKEN', message: expect.stringMatching(/reactivate/i) });
+    const other = (await admin.post(items(safari, 'slots'), { startTime: '15:00' })).body.slot;
+    expect((await admin.patch(`/api/v1/admin/slots/${other.id}`, { startTime: '19:00' })).body.error.code).toBe('SLOT_TIME_TAKEN');
+
+    expect((await admin.patch(`/api/v1/admin/slots/${booked.id}`, { active: true })).status).toBe(200); // the way out
+    // A deactivated slot nobody booked does not hold its time.
+    await admin.patch(`/api/v1/admin/slots/${other.id}`, { active: false });
+    expect((await admin.post(items(safari, 'slots'), { startTime: '15:00' })).status).toBe(201);
+  });
+
+  it('the start time of a booked slot cannot change → 409 SLOT_HAS_BOOKINGS', async () => {
+    const slot = (await admin.post(items(safari, 'slots'), { startTime: '19:00' })).body.slot;
+    await makeBooking(safari, { timeSlotId: slot.id, endDate: null });
+    const res = await admin.patch(`/api/v1/admin/slots/${slot.id}`, { startTime: '18:00' });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('SLOT_HAS_BOOKINGS');
+    // A form that sends the same time back may still change the rest.
+    expect((await admin.patch(`/api/v1/admin/slots/${slot.id}`, { startTime: '19:00', label: lt('Sunset') })).status).toBe(200);
+  });
+
+  it('two identical slots sent at the same moment: one is refused', async () => {
+    const create = () => admin.post(items(safari, 'slots'), { startTime: '19:00' }).then((res) => res.status);
+    const waiting = async () =>
+      (await prisma.$queryRaw`SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).length;
+    // The item's row is held until both requests wait for it, so they meet every time.
+    let results;
+    await prisma.$transaction(async (tx) => {
+      await lockRow(safari.id, tx);
+      results = Promise.all([create(), create()]);
+      await vi.waitFor(async () => expect(await waiting()).toBe(2), { timeout: 4000 });
+    });
+    expect((await results).sort()).toEqual([201, 409]);
   });
 });
 

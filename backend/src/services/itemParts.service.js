@@ -65,13 +65,27 @@ export async function removeRoute(id) {
 
 // ── Time slots ───────────────────────────────────────────────────────────────────────────
 
-const findSlot = async (id) => found(await slotModel.findById(id), 'SLOT_NOT_FOUND', 'This time slot does not exist.');
+const findSlot = async (id, tx) => found(await slotModel.findById(id, tx), 'SLOT_NOT_FOUND', 'This time slot does not exist.');
 
-async function checkSlotTime(itemId, startTime, exceptId) {
-  if (await slotModel.findActiveAt(itemId, startTime, exceptId)) {
+// Capacity is counted per slot, so two slots at one time would sell the trip twice. A deactivated
+// slot people booked still holds its time: its guests are coming.
+async function checkSlotTime(itemId, { startTime, active }, exceptId, tx) {
+  const others = await slotModel.listAt(itemId, startTime, exceptId, tx);
+  if (active !== false && others.some((slot) => slot.active)) {
     throw conflict('SLOT_TIME_TAKEN', 'Another active time slot of this item starts at the same time.');
   }
+  if (others.some((slot) => !slot.active && slot._count.bookings > 0)) {
+    throw conflict('SLOT_TIME_TAKEN', 'A deactivated time slot with bookings starts at this time. Reactivate that slot instead.');
+  }
 }
+
+// Checks and writes with the item row locked, so two slots sent at the same moment cannot both
+// pass the check.
+const withItemLocked = (itemId, work) =>
+  transaction(async (tx) => {
+    await itemModel.lockRow(itemId, tx);
+    return work(tx);
+  });
 
 export async function listSlots(itemId) {
   await itemFor(itemId, 'slots');
@@ -79,14 +93,22 @@ export async function listSlots(itemId) {
 }
 export async function createSlot(itemId, body) {
   await itemFor(itemId, 'slots');
-  if (body.active !== false) await checkSlotTime(itemId, body.startTime);
-  return slotModel.create({ ...body, itemId });
+  return withItemLocked(itemId, async (tx) => {
+    await checkSlotTime(itemId, body, undefined, tx);
+    return slotModel.create({ ...body, itemId }, tx);
+  });
 }
 export async function updateSlot(id, changes) {
-  const slot = await findSlot(id);
-  const final = { ...slot, ...changes };
-  if (final.active && (changes.startTime || changes.active)) await checkSlotTime(slot.itemId, final.startTime, id);
-  return slotModel.update(id, changes);
+  const { itemId } = await findSlot(id);
+  return withItemLocked(itemId, async (tx) => {
+    const slot = await findSlot(id, tx); // again: another edit may have finished while we waited
+    const moved = changes.startTime !== undefined && changes.startTime !== slot.startTime;
+    if (moved && (await slotModel.countBookings(id, tx)) > 0) {
+      throw conflict('SLOT_HAS_BOOKINGS', 'This time slot has bookings, so its start time cannot change. Deactivate it and add another slot instead.');
+    }
+    if (moved || changes.active) await checkSlotTime(itemId, { ...slot, ...changes }, id, tx);
+    return slotModel.update(id, changes, tx);
+  });
 }
 // A slot people booked stays (deactivate it instead): their booking points to it.
 export async function removeSlot(id) {

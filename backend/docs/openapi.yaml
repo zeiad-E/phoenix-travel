@@ -899,7 +899,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: "Another active slot starts at the same time (`SLOT_TIME_TAKEN`)."
+          description: "Another active slot, or a deactivated one with bookings, starts at the same time (`SLOT_TIME_TAKEN`)."
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -937,7 +937,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: "Another active slot starts at the same time (`SLOT_TIME_TAKEN`)."
+          description: "Another active slot, or a deactivated one with bookings, starts at the same time (`SLOT_TIME_TAKEN`), or this slot has bookings, so its start time cannot change (`SLOT_HAS_BOOKINGS`)."
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1893,7 +1893,7 @@ components:
         address: { $ref: '#/components/schemas/LocalizedText' }
         lat: { type: [number, 'null'] }
         lng: { type: [number, 'null'] }
-        basePrice: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }], description: 'null = price on request.' }
+        basePrice: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }], description: 'Above 0; null = price on request. Always null for vehicles (ROUTE): their routes carry the prices.' }
         childPrice: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
         priceUnit:
           type: string
@@ -1908,7 +1908,7 @@ components:
         checkOutTime: { type: [string, 'null'], example: '09:00' }
         whatsappOnly: { type: boolean }
         details: { $ref: '#/components/schemas/ItemDetails' }
-        policy: { oneOf: [{ $ref: '#/components/schemas/LocalizedText' }, { type: 'null' }], description: "null = the category's policy." }
+        policy: { oneOf: [{ $ref: '#/components/schemas/LocalizedText' }, { type: 'null' }], description: "null or blank = the category's policy." }
         depositType: { type: [string, 'null'], enum: [NONE, FIXED, PERCENT, null], description: "null = the category's deposit." }
         depositValue: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
         active: { type: boolean }
@@ -1980,8 +1980,8 @@ components:
       properties:
         from: { $ref: '#/components/schemas/LocalizedText', description: 'Every language required.' }
         to: { $ref: '#/components/schemas/LocalizedText', description: 'Every language required.' }
-        price: { $ref: '#/components/schemas/Money' }
-        roundTripPrice: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
+        price: { $ref: '#/components/schemas/Money', description: 'Above 0.' }
+        roundTripPrice: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }], description: 'Above 0; null = no round trips.' }
         active: { type: boolean }
         sortOrder: { type: integer }
     RouteCreate:
