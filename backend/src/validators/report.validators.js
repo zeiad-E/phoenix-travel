@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { isDateOnly, nightsBetween } from '../utils/dates.js';
+import { BOOKING_STATUSES } from './booking.validators.js';
 import { dateOnlySchema } from './common.validators.js';
 
-export const BOOKING_STATUSES = ['PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'NO_SHOW', 'EXPIRED'];
 const MAX_REPORT_DAYS = 366; // a full leap year
 
 // ?from=2027-08-01&to=2027-08-31: both days included. Send both, or neither for the current month.
