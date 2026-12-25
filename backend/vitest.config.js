@@ -1,9 +1,14 @@
+import os from 'node:os';
+import path from 'node:path';
 import { defineConfig } from 'vitest/config';
+
+// Uploaded files from tests go to a scratch folder, never to the real uploads folder.
+const TEST_UPLOAD_DIR = path.join(os.tmpdir(), 'phoenix-test-uploads');
 
 export default defineConfig({
   test: {
     include: ['tests/**/*.test.js'],
-    env: { NODE_ENV: 'test' },
+    env: { NODE_ENV: 'test', UPLOAD_DIR: TEST_UPLOAD_DIR },
     // Migrates the test database (DATABASE_URL_TEST) once per run.
     globalSetup: ['tests/setup/global.js'],
     // Integration files share one test database, so they run one after another.
