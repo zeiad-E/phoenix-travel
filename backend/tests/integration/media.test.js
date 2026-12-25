@@ -1,13 +1,32 @@
 import { existsSync } from 'node:fs';
-import { readFile, rm } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import request from 'supertest';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.js';
+import { MAX_VIDEO_UPLOAD_BYTES } from '../../src/config/constants.js';
 import { config } from '../../src/config/env.js';
+import { storeImage } from '../../src/services/imagePipeline.js';
 import { prisma, resetData } from '../setup/db.js';
 import { createAdmin, login, lt, makeCategory, makeHotel, makeImage, makeItem } from '../setup/fixtures.js';
+
+// A temporary folder of this run's own, set before the app loads, so a test can see what an
+// upload leaves behind.
+const tmpDir = await vi.hoisted(async () => {
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(`${tmpdir()}/phoenix-media-test-`);
+  for (const name of ['TEMP', 'TMP', 'TMPDIR']) process.env[name] = dir;
+  return dir;
+});
+// The real file functions, but a test can make one call fail as a full disk would.
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, mkdir: vi.fn(real.mkdir), writeFile: vi.fn(real.writeFile) };
+});
+const diskFull = () => Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
 
 const ADMIN = '/api/v1/admin/media';
 let app;
@@ -21,6 +40,7 @@ beforeEach(async () => {
 });
 afterAll(async () => {
   await rm(config.uploadDir, { recursive: true, force: true });
+  await rm(tmpDir, { recursive: true, force: true });
   await prisma.$disconnect();
 });
 
@@ -99,6 +119,45 @@ describe('image uploads', () => {
     const broken = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(500)]);
     expect((await upload(broken, 'broken.png', 'image/png')).status).toBe(415);
   });
+
+  it('accepts a photo with harmless oddities, as some phones write them', async () => {
+    const jpeg = await photo(800, 600);
+    // Stray bytes between two segments: after the first one (SOI is 2 bytes, then marker + length).
+    const firstEnd = 4 + jpeg.readUInt16BE(4);
+    const strayBytes = Buffer.concat([jpeg.subarray(0, firstEnd), Buffer.from([0, 0, 0]), jpeg.subarray(firstEnd)]);
+    // Odd scan parameters: the last 3 bytes of the SOS header should be 0, 63, 0 here.
+    const oddScan = Buffer.from(jpeg);
+    const sos = oddScan.indexOf(Buffer.from([0xff, 0xda]));
+    oddScan[sos + 2 + oddScan.readUInt16BE(sos + 2) - 2] = 0;
+
+    for (const [name, buffer] of Object.entries({ strayBytes, oddScan })) {
+      await expect(sharp(buffer).toBuffer(), name).rejects.toThrow(); // sharp's default refuses it
+      expect((await upload(buffer)).status, name).toBe(201);
+    }
+  });
+
+  it('a photo cut off halfway → 415', async () => {
+    const jpeg = await photo(800, 600);
+    const res = await upload(jpeg.subarray(0, Math.floor(jpeg.length * 0.6)));
+    expect(res.status).toBe(415);
+    expect(res.body.error.code).toBe('UNSUPPORTED_MEDIA');
+  });
+
+  it('a full disk is our error (500), not a bad photo', async () => {
+    mkdir.mockRejectedValueOnce(diskFull());
+    const res = await upload(await photo(800, 600));
+    expect(res.status).toBe(500);
+    expect(res.body.error.code).toBe('INTERNAL_ERROR');
+    expect(await prisma.media.count()).toBe(0);
+  });
+
+  it('a disk that fills up halfway leaves no copies behind', async () => {
+    const uploadDir = path.join(tmpDir, 'uploads');
+    writeFile.mockImplementationOnce(writeFile.getMockImplementation()).mockRejectedValueOnce(diskFull());
+    await expect(storeImage(await photo(800, 600), uploadDir)).rejects.toThrow('ENOSPC');
+    const left = await readdir(uploadDir, { recursive: true, withFileTypes: true });
+    expect(left.filter((entry) => entry.isFile())).toEqual([]);
+  });
 });
 
 describe('videos and links', () => {
@@ -109,6 +168,14 @@ describe('videos and links', () => {
     expect(res.body.media).toMatchObject({ kind: 'VIDEO', mime: 'video/mp4', sizeBytes: mp4.length });
     expect(res.body.media.src).toMatch(/\.mp4$/);
     expect(existsSync(onDisk(res.body.media.src.replace('/uploads/', '')))).toBe(true);
+  });
+
+  it('video over the limit → 413 FILE_TOO_LARGE, with no temporary file left', async () => {
+    const res = await upload(Buffer.alloc(MAX_VIDEO_UPLOAD_BYTES + 1), 'clip.mp4', 'video/mp4');
+    expect(res.status).toBe(413);
+    expect(res.body.error.code).toBe('FILE_TOO_LARGE');
+    expect(await readdir(path.join(os.tmpdir(), 'phoenix-upload-tmp'))).toEqual([]);
+    expect(await prisma.media.count()).toBe(0);
   });
 
   it('youtube url stored as EMBED', async () => {
