@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { addDays, cairoToday, parseDateOnly } from '../../src/utils/dates.js';
 import { prisma, resetData } from '../setup/db.js';
-import { createAdmin, login, lt, makeBooking, makeCategory, makeItem } from '../setup/fixtures.js';
+import { createAdmin, login, lt, makeBooking, makeCategory, makeHotel, makeItem } from '../setup/fixtures.js';
 
 const COUNTERS = '/api/v1/admin/dashboard/counters';
 const SUMMARY = '/api/v1/admin/reports/summary';
@@ -129,7 +129,7 @@ describe('reports summary', () => {
       revenueByCategory: [],
       revenueByMonth: [{ month: '2027-08', bookings: 0, revenue: '0.00' }],
       revenueByPaymentMethod: [],
-      occupancy: [{ itemId: flat.id, name: flat.name, bookedNights: 0, availableNights: 31, rate: 0 }],
+      occupancy: [{ itemId: flat.id, name: flat.name, hotelName: null, bookedNights: 0, availableNights: 31, rate: 0 }],
       topItems: [],
       nationalities: [],
       reviews: { average: null, pending: 0 },
@@ -169,8 +169,8 @@ describe('reports summary', () => {
 
     const { body } = await get(`${SUMMARY}?${AUGUST}`);
     expect(body.topItems).toEqual([
-      { itemId: trip.id, name: trip.name, bookings: 3, revenue: '3000.00' },
-      { itemId: flat.id, name: flat.name, bookings: 1, revenue: '5000.00' },
+      { itemId: trip.id, name: trip.name, hotelName: null, bookings: 3, revenue: '3000.00' },
+      { itemId: flat.id, name: flat.name, hotelName: null, bookings: 1, revenue: '5000.00' },
     ]);
     expect(body.nationalities).toHaveLength(3);
     expect(body.nationalities[0]).toEqual({ nationality: 'EG', count: 2 });
@@ -199,6 +199,7 @@ describe('occupancy', () => {
     expect(await occupancyOf(flat, 'from=2027-08-01&to=2027-08-10')).toEqual({
       itemId: flat.id,
       name: { en: 'Panorama 502', ar: 'بانوراما 502' },
+      hotelName: null,
       bookedNights: 6,
       availableNights: 10,
       rate: 0.6,
@@ -259,7 +260,7 @@ describe('bookings csv', () => {
     expect(res.headers['content-disposition']).toBe('attachment; filename=bookings_2027-08-01_2027-08-31.csv');
     expect([...res.body.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     expect(res.body.subarray(3).toString('utf8')).toBe(
-      'Reference,Status,Source,Start date,End date,Category,Item (English),Item (Arabic),Quantity,Adults,Children,' +
+      'Reference,Status,Source,Start date,End date,Category,Item (English),Item (Arabic),Hotel,Time slot,Route,Round trip,Pickup time,Pickup address,Quantity,Adults,Children,' +
         'Customer,Phone,Phone has WhatsApp,Email,Nationality,Notes,Total (EGP),Deposit (EGP),Deposit received,' +
         'Payment method,Payment status,Booked on\r\n',
     );
@@ -283,7 +284,7 @@ describe('bookings csv', () => {
     const lines = (await download(AUGUST)).body.toString('utf8').trimEnd().split('\r\n');
     expect(lines).toHaveLength(3);
     expect(lines[1]).toBe(
-      "PX-2027-00001,CONFIRMED,WEBSITE,2027-08-08,2027-08-10,apartments,Panorama 502,بانوراما 502,1,1,0,منى أحمد,'+201000000000,yes," +
+      "PX-2027-00001,CONFIRMED,WEBSITE,2027-08-08,2027-08-10,apartments,Panorama 502,بانوراما 502,,,,,,,1,1,0,منى أحمد,'+201000000000,yes," +
         'mona@example.com,EG,"Sea view, please",1250.50,100.00,yes,CASH,UNPAID,2027-08-02',
     );
     expect(lines[2]).toMatch(/^PX-2027-00002,CANCELLED,WEBSITE,2027-08-20,,safari,/);
@@ -308,5 +309,38 @@ describe('bookings csv', () => {
     const text = (await download(AUGUST)).body.toString('utf8');
     expect(text).toContain(`,"'=HYPERLINK(""http://evil.example"",""Click"")",`);
     expect(text).toContain(",'@SUM(A1:A9),");
+  });
+});
+
+describe('rooms with the same name in two hotels', () => {
+  it('are told apart by hotel in the summary and the csv', async () => {
+    const rooms = await makeCategory({ slug: 'same-name-rooms', bookingMode: 'STOCK' });
+    for (const hotel of ['Beach Resort', 'City Inn']) {
+      const { id: hotelId, name } = await makeHotel({ name: lt(hotel) });
+      const room = await makeItem(rooms, { hotelId, name: lt('Double') });
+      await makeBooking(room, { status: 'CONFIRMED', itemSnapshot: { name: room.name, hotelName: name, categorySlug: 'same-name-rooms' } });
+    }
+    const { body } = await get(`${SUMMARY}?${AUGUST}`);
+    for (const rows of [body.occupancy, body.topItems]) {
+      const names = rows.filter((row) => row.name.en === 'Double').map((row) => row.hotelName.en);
+      expect(names.sort()).toEqual(['Beach Resort', 'City Inn']);
+    }
+    const lines = (await get(`${CSV}?${AUGUST}`)).text.split('\r\n');
+    const column = lines[0].split(',').indexOf('Hotel');
+    expect(lines.slice(1, 3).map((line) => line.split(',')[column]).sort()).toEqual(['Beach Resort', 'City Inn']);
+  });
+
+  it('the csv says which route or time was booked', async () => {
+    const cars = await makeCategory({ bookingMode: 'ROUTE' });
+    const taxi = await makeItem(cars, { basePrice: null, priceUnit: 'PER_VEHICLE' });
+    await makeBooking(taxi, {
+      endDate: null,
+      roundTrip: true,
+      pickupAddress: 'Corniche',
+      pickupTime: '09:30',
+      itemSnapshot: { name: taxi.name, route: { from: lt('Matrouh'), to: lt('Agiba') } },
+    });
+    const { text } = await get(`${CSV}?${AUGUST}`);
+    expect(text).toContain('Matrouh → Agiba,yes,09:30,Corniche');
   });
 });

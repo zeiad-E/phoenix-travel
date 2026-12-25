@@ -56,11 +56,12 @@ export const revenueByPaymentMethod = (period) =>
   });
 
 export const topItems = (period, limit) => prisma.$queryRaw`
-  SELECT i."id" AS "itemId", i."name", COUNT(*)::int AS "bookings", SUM(b."totalPrice") AS "revenue"
+  SELECT i."id" AS "itemId", i."name", h."name" AS "hotelName", COUNT(*)::int AS "bookings", SUM(b."totalPrice") AS "revenue"
   FROM "Booking" b
   JOIN "Item" i ON i."id" = b."itemId"
+  LEFT JOIN "Hotel" h ON h."id" = i."hotelId"
   WHERE ${SOLD_SQL} AND ${inPeriodSql(period)}
-  GROUP BY i."id"
+  GROUP BY i."id", h."id"
   ORDER BY "bookings" DESC, "revenue" DESC, i."id"
   LIMIT ${limit}`;
 
@@ -83,11 +84,12 @@ export const occupancy = ({ start, end }) => prisma.$queryRaw`
     WHERE ${SOLD_SQL} AND b."startDate" < ${end}::date AND b."endDate" > ${start}::date
     GROUP BY b."itemId"
   )
-  SELECT i."id" AS "itemId", i."name",
+  SELECT i."id" AS "itemId", i."name", h."name" AS "hotelName",
          COALESCE(booked."nights", 0) AS "bookedNights",
          i."stockQuantity" * GREATEST(0, LEAST(i."availableTo", ${end}::date) - GREATEST(i."availableFrom", ${start}::date)) AS "availableNights"
   FROM "Item" i
   JOIN "Category" c ON c."id" = i."categoryId"
+  LEFT JOIN "Hotel" h ON h."id" = i."hotelId"
   LEFT JOIN booked ON booked."itemId" = i."id"
   WHERE c."bookingMode" IN ('STOCK', 'UNIT') AND (i."archivedAt" IS NULL OR booked."nights" > 0)
   ORDER BY c."sortOrder", i."sortOrder", i."createdAt"`;

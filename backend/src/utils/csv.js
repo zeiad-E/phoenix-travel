@@ -8,7 +8,8 @@ const BOM = '\uFEFF';
 // Phone numbers (+20...) get it too: without it Excel reads them as numbers and shows 2.01E+11.
 // Where Windows separates lists with ";" (Arabic Egypt does), Excel splits our cells at ";" and at
 // line breaks, so the text after those is treated as the start of a cell as well.
-const FORMULA_START = /(?<=^|[;\r\n])(?=[=+\-@\t\r])/g;
+// Spaces and quotes before the sign do not stop Excel there.
+const FORMULA_START = /(?<=^|[;\r\n])(?=["\s]*[=+\-@\t\r])/g;
 
 function cell(value) {
   const text = String(value ?? '').replace(FORMULA_START, "'");

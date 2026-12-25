@@ -36,6 +36,8 @@ describe('toCsv', () => {
 
   it('neutralises a formula after ";" or a line break, where Excel may start a new cell', () => {
     expect(toCsv(['a'], [["x;=cmd|'/C calc'!A0;y"]])).toBe(`${BOM}a\r\nx;'=cmd|'/C calc'!A0;y\r\n`);
+    expect(toCsv(['a'], [['x; =1+1']])).toBe(`${BOM}a\r\nx;' =1+1\r\n`);
+    expect(toCsv(['a'], [['x;"=HYPERLINK(A1);y']])).toBe(`${BOM}a\r\n"x;'""=HYPERLINK(A1);y"\r\n`);
     expect(toCsv(['a'], [['hello\n=1+1']])).toBe(`${BOM}a\r\n"hello\n'=1+1"\r\n`);
   });
 

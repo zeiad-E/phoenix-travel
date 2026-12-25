@@ -20,6 +20,8 @@ const yesNo = (value) => (value ? 'yes' : 'no');
 // The name as it was booked (BKG-05), else the item's current one.
 const itemName = (booking, lang) => (booking.itemSnapshot?.name ?? booking.item.name)[lang];
 
+const routeName = (route) => route && `${route.from.en} → ${route.to.en}`;
+
 // The file's columns, in order: [header, value of a booking].
 const COLUMNS = [
   ['Reference', (b) => b.reference],
@@ -27,9 +29,15 @@ const COLUMNS = [
   ['Source', (b) => b.source],
   ['Start date', (b) => dateOut(b.startDate)],
   ['End date', (b) => dateOut(b.endDate)],
-  ['Category', (b) => b.item.category.slug],
+  ['Category', (b) => b.itemSnapshot?.categorySlug ?? b.item.category.slug],
   ['Item (English)', (b) => itemName(b, 'en')],
   ['Item (Arabic)', (b) => itemName(b, 'ar')],
+  ['Hotel', (b) => b.itemSnapshot?.hotelName?.en],
+  ['Time slot', (b) => b.itemSnapshot?.timeSlot?.startTime],
+  ['Route', (b) => routeName(b.itemSnapshot?.route)],
+  ['Round trip', (b) => (b.itemSnapshot?.route ? yesNo(b.roundTrip) : null)],
+  ['Pickup time', (b) => b.pickupTime],
+  ['Pickup address', (b) => b.pickupAddress],
   ['Quantity', (b) => b.quantity],
   ['Adults', (b) => b.adults],
   ['Children', (b) => b.children],

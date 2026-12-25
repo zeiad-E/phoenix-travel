@@ -1922,10 +1922,10 @@ paths:
                 revenueByMonth: [{ month: 2027-08, bookings: 3, revenue: '10200.00' }]
                 revenueByPaymentMethod: [{ paymentMethod: CASH, revenue: '10200.00' }]
                 occupancy:
-                  - { itemId: cmi1, name: { en: Panorama 502, ar: بانوراما 502 }, bookedNights: 6, availableNights: 31, rate: 0.1935 }
+                  - { itemId: cmi1, name: { en: Panorama 502, ar: بانوراما 502 }, hotelName: null, bookedNights: 6, availableNights: 31, rate: 0.1935 }
                 topItems:
-                  - { itemId: cmi1, name: { en: Panorama 502, ar: بانوراما 502 }, bookings: 2, revenue: '9000.00' }
-                  - { itemId: cmi2, name: { en: Desert day, ar: يوم في الصحراء }, bookings: 1, revenue: '1200.00' }
+                  - { itemId: cmi1, name: { en: Panorama 502, ar: بانوراما 502 }, hotelName: null, bookings: 2, revenue: '9000.00' }
+                  - { itemId: cmi2, name: { en: Desert day, ar: يوم في الصحراء }, hotelName: null, bookings: 1, revenue: '1200.00' }
                 nationalities: [{ nationality: EG, count: 2 }, { nationality: null, count: 1 }]
                 reviews: { average: 4.33, pending: 2 }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -3087,10 +3087,11 @@ components:
             period. A stay that starts before the period or ends after it counts only its nights inside.
           items:
             type: object
-            required: [itemId, name, bookedNights, availableNights, rate]
+            required: [itemId, name, hotelName, bookedNights, availableNights, rate]
             properties:
               itemId: { type: string }
               name: { $ref: '#/components/schemas/LocalizedText' }
+              hotelName: { description: "The room's hotel; null for anything else.", oneOf: [{ $ref: '#/components/schemas/LocalizedText' }, { type: 'null' }] }
               bookedNights: { type: integer, description: 'Nights of sold bookings, times their quantity.' }
               availableNights: { type: integer, description: 'Units times the nights the item is open (`availableFrom` / `availableTo`). Blocked dates are not taken off.' }
               rate: { type: number, description: '`bookedNights / availableNights`, 4 decimals; 0 when no night is available. Above 1 only if units or open dates were cut after they were booked.' }
@@ -3099,10 +3100,11 @@ components:
           description: The 10 items with the most sold bookings, then the most revenue.
           items:
             type: object
-            required: [itemId, name, bookings, revenue]
+            required: [itemId, name, hotelName, bookings, revenue]
             properties:
               itemId: { type: string }
               name: { $ref: '#/components/schemas/LocalizedText' }
+              hotelName: { description: "The room's hotel; null for anything else.", oneOf: [{ $ref: '#/components/schemas/LocalizedText' }, { type: 'null' }] }
               bookings: { type: integer }
               revenue: { $ref: '#/components/schemas/ReportAmount' }
         nationalities:
