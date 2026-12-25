@@ -200,8 +200,6 @@ Limits count the visitor's IP, so behind a proxy (Nginx, a load balancer) set `T
 | PATCH, DELETE | `/admin/routes/{id}`, `/admin/slots/{id}`, `/admin/price-rules/{id}`, `/admin/blocks/{id}` | admin | Edit, delete one part |
 | GET, POST | `/admin/media` | admin | Library, upload |
 | PATCH, DELETE | `/admin/media/{id}` | admin | Alt text, delete unused |
-
-This table grows with each phase (bookings in P5, reviews and reports in P6).
 | GET, POST | `/admin/bookings` | admin | List (filters, search, paging), enter a phone booking |
 | GET, PATCH | `/admin/bookings/{id}` | admin | Read, edit notes, deposit and payment status |
 | POST | `/admin/bookings/{id}/status` | admin | Confirm, cancel, complete, no-show |
