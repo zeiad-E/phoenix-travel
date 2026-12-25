@@ -1,0 +1,139 @@
+.details {
+  display: grid;
+  gap: 1rem;
+}
+
+.reach {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.facts {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.facts dt {
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+
+.facts dd {
+  overflow-wrap: anywhere;
+}
+
+.part {
+  display: grid;
+  gap: 0.875rem;
+  padding-block-start: 1.25rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.part p {
+  font-size: 0.9375rem;
+  color: var(--ink-soft);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.name {
+  font-weight: 700;
+}
+
+/* a new booking: the form, and what it comes to */
+.new {
+  display: grid;
+  gap: 1.5rem 3rem;
+}
+
+@media (min-width: 70rem) {
+  .new {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    align-items: start;
+  }
+
+  .sum {
+    position: sticky;
+    inset-block-start: 1.5rem;
+  }
+}
+
+.group {
+  display: grid;
+  gap: 1.25rem;
+  padding-block-end: 1.75rem;
+}
+
+.sum {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem;
+  background: var(--foam);
+  border-radius: 10px;
+}
+
+.good {
+  font-weight: 600;
+  color: #0b5137;
+}
+
+.bad {
+  font-weight: 600;
+  color: var(--crimson);
+}
+
+/* what is waiting today, in one line */
+.counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(50% - 1px, 12rem), 1fr));
+  gap: 1px;
+  margin-block-end: 2rem;
+  background: var(--line);
+  border-block: 1px solid var(--line);
+}
+
+.counts a {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+  padding: 1rem 0.75rem;
+  line-height: 1.4;
+  color: var(--ink-soft);
+  text-decoration: none;
+  background: var(--paper);
+  transition: background-color 0.15s;
+}
+
+.counts a:hover {
+  color: var(--ink);
+  background: var(--foam);
+}
+
+.counts b {
+  font-size: 1.625rem;
+  color: var(--ink);
+}
+
+.counts [data-now] b {
+  color: var(--crimson);
+}
+
+.list {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-block: 2rem 0.5rem;
+}
