@@ -87,6 +87,7 @@ Every error has the same shape:
 | 422 | `MODE_LOCKED` | The category has items, so its booking mode is fixed. |
 | 422 | `WRONG_BOOKING_MODE` | This part does not apply to the item's booking mode (e.g. a route on an apartment). |
 | 404 | `BOOKING_NOT_FOUND`, `PAYMENT_PROVIDER_NOT_FOUND` | No such booking / no payment provider with that name is set up. |
+| 409 | `BLOCK_OVER_BOOKINGS` | Those units are already booked or blocked; `details.available` says how many are free. |
 | 409 | `BOOKING_UNAVAILABLE` | The dates or places are taken; `details.available` says how many units are left. |
 | 422 | `BOOKING_NOT_ALLOWED` | The item cannot be booked on the site (hidden, WhatsApp-only, or without a price). |
 | 422 | `MIN_NIGHTS` / `TOO_MANY_GUESTS` / `NO_ROUND_TRIP` | The booking breaks one of the item's rules; `details` has the limit. |

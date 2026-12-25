@@ -23,12 +23,13 @@ export function nightlyAvailability(item, { from, to }, { bookings, blocks }) {
 }
 
 // Activities: places left on a date and time slot. Rides are counted per ride, everything else
-// per person. null = unlimited.
+// per person. A booking made before the activity had time slots counts in every slot, since
+// nobody knows which one it joins. null = unlimited.
 export function remainingPlaces(item, { date, timeSlotId }, bookings) {
   if (!inSeason(item, date)) return 0;
   if (item.capacity === null) return null;
   const taken = bookings
-    .filter((booking) => covers(booking, date) && (booking.timeSlotId ?? null) === (timeSlotId ?? null))
+    .filter((booking) => covers(booking, date) && (!booking.timeSlotId || booking.timeSlotId === timeSlotId))
     .reduce((sum, booking) => sum + (item.priceUnit === 'PER_RIDE' ? booking.quantity : booking.adults + booking.children), 0);
   return Math.max(0, item.capacity - taken);
 }

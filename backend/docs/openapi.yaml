@@ -1122,6 +1122,11 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: "The units are already booked or blocked on these dates (`BLOCK_OVER_BOOKINGS`); `details.available` says how many are free."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422':
           description: "The item is not one of rooms and apartments (STOCK, UNIT) (`WRONG_BOOKING_MODE`); or more units than the item has (`BLOCK_EXCEEDS_STOCK`)."
@@ -1155,6 +1160,11 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: "The units are already booked or blocked on these dates (`BLOCK_OVER_BOOKINGS`); `details.available` says how many are free."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422':
           description: "More units than the item has (`BLOCK_EXCEEDS_STOCK`)."

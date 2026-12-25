@@ -30,6 +30,9 @@ const admin = {
   patch: (path, body) => request(app).patch(path).set('Cookie', session.accessCookie).send(body),
   delete: (path) => request(app).delete(path).set('Cookie', session.accessCookie),
 };
+// How many queries wait for a lock right now.
+const waiting = async () =>
+  (await prisma.$queryRaw`SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).length;
 const items = (item, part) => `/api/v1/admin/items/${item.id}/${part}`;
 
 describe('vehicle routes', () => {
@@ -131,8 +134,6 @@ describe('time slots', () => {
 
   it('two identical slots sent at the same moment: one is refused', async () => {
     const create = () => admin.post(items(safari, 'slots'), { startTime: '19:00' }).then((res) => res.status);
-    const waiting = async () =>
-      (await prisma.$queryRaw`SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).length;
     // The item's row is held until both requests wait for it, so they meet every time.
     let results;
     await prisma.$transaction(async (tx) => {
@@ -202,6 +203,32 @@ describe('availability blocks', () => {
     expect(tooMany.body.error.code).toBe('BLOCK_EXCEEDS_STOCK');
     expect((await admin.patch(`/api/v1/admin/blocks/${created.body.block.id}`, { quantity: 6 })).body.error.code).toBe('BLOCK_EXCEEDS_STOCK');
     expect((await admin.delete(`/api/v1/admin/blocks/${created.body.block.id}`)).status).toBe(204);
+  });
+
+  it('refuses to block units that are already booked', async () => {
+    await makeBooking(room, { status: 'CONFIRMED', quantity: 2 }); // 8 to 10 August
+    const block = (body) => admin.post(items(room, 'blocks'), { startDate: '2027-08-09', endDate: '2027-08-12', ...body });
+    const refused = await block({ quantity: 4 });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toMatchObject({ code: 'BLOCK_OVER_BOOKINGS', details: { available: 3 } });
+    const saved = (await block({ quantity: 3 })).body.block;
+    const edit = (body) => admin.patch(`/api/v1/admin/blocks/${saved.id}`, body);
+    expect((await edit({ quantity: 4 })).status).toBe(409);
+    expect((await edit({ startDate: '2027-08-10', quantity: 5 })).status).toBe(200); // the check-out day is free
+    expect((await edit({ note: 'Repairs' })).status).toBe(200);
+  });
+
+  it('a block waits for a booking being made', async () => {
+    let saving;
+    await prisma.$transaction(async (tx) => {
+      await lockRow(apartment.id, tx);
+      saving = Promise.resolve(admin.post(items(apartment, 'blocks'), { startDate: '2027-08-08', endDate: '2027-08-10' }));
+      await vi.waitFor(async () => expect(await waiting()).toBe(1), { timeout: 4000 });
+      await tx.booking.create({
+        data: { reference: 'PX-RACE', itemId: apartment.id, status: 'CONFIRMED', startDate: new Date('2027-08-08'), endDate: new Date('2027-08-10'), customerName: 'A', customerPhone: '+201000000000', itemSnapshot: {}, priceBreakdown: {}, totalPrice: '1' },
+      });
+    });
+    expect((await saving).status).toBe(409);
   });
 
   it('an apartment block covers its one unit; activities take no blocks', async () => {

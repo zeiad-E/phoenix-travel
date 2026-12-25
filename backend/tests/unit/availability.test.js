@@ -43,6 +43,10 @@ describe('places left on an activity', () => {
     expect(remainingPlaces(trip, { date: '2027-08-09', timeSlotId: 'noon' }, bookings)).toBe(10);
   });
 
+  it('a booking made before the trip had time slots counts in every slot', () => {
+    expect(remainingPlaces(trip, { date: '2027-08-08', timeSlotId: 'noon' }, [party(4, 0), party(1, 0, 'noon'), party(2, 0, 'sunset')])).toBe(5);
+  });
+
   it('counts rides, not people, when sold per ride', () => {
     expect(remainingPlaces({ ...trip, priceUnit: 'PER_RIDE' }, { date: '2027-08-08', timeSlotId: null }, [party(4, 0, null, 2)])).toBe(8);
   });

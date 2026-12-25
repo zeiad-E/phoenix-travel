@@ -2,7 +2,7 @@ import * as bookingModel from '../models/booking.model.js';
 import * as itemModel from '../models/item.model.js';
 import { transaction } from '../models/transaction.js';
 import { isBookable } from '../utils/catalog.js';
-import { cairoToday, parseDateOnly } from '../utils/dates.js';
+import { cairoTime, cairoToday, parseDateOnly } from '../utils/dates.js';
 import { conflict, notFound, unprocessable } from '../utils/httpError.js';
 import { pageArgs } from '../utils/pagination.js';
 import { NIGHTLY_MODES } from '../validators/itemDetails.validators.js';
@@ -47,12 +47,21 @@ function selectionFor(item, input) {
     return { ...base, endDate };
   }
   if (mode === 'ACTIVITY') {
-    const slot = item.timeSlots.find((row) => row.id === input.timeSlotId);
-    if (item.timeSlots.length && !slot) throw invalid([{ path: 'body.timeSlotId', message: 'choose one of the item’s time slots' }]);
+    const open = item.timeSlots.filter((row) => row.active);
+    if (item.timeSlots.length && !open.length) throw unprocessable('BOOKING_NOT_ALLOWED', 'This activity has no departures right now.');
+    const slot = open.find((row) => row.id === input.timeSlotId);
+    if ((open.length || input.timeSlotId) && !slot) throw invalid([{ path: 'body.timeSlotId', message: 'choose one of the item’s time slots' }]);
     return { ...base, timeSlotId: slot?.id ?? null, quantity: item.priceUnit === 'PER_RIDE' ? input.quantity : adults + children };
   }
   if (!item.routes.some((row) => row.id === input.routeId)) throw invalid([{ path: 'body.routeId', message: 'choose one of the vehicle’s routes' }]);
   return { ...base, routeId: input.routeId, roundTrip: input.roundTrip, pickupAddress: input.pickupAddress ?? null, pickupTime: input.pickupTime ?? null };
+}
+
+// A trip booked for today must still be ahead.
+function checkNotLeft(item, { timeSlotId, pickupTime }, time) {
+  const slot = item.timeSlots.find((row) => row.id === timeSlotId);
+  if (slot && slot.startTime <= time) throw invalid([{ path: 'body.timeSlotId', message: 'has already left today' }]);
+  if (pickupTime && pickupTime <= time) throw invalid([{ path: 'body.pickupTime', message: 'has already passed today' }]);
 }
 
 async function prepare(input, { source, now, tx }) {
@@ -61,6 +70,7 @@ async function prepare(input, { source, now, tx }) {
   checkBookable(item, source);
   if (source === 'WEBSITE' && input.startDate < cairoToday(now)) throw invalid([{ path: 'body.startDate', message: 'is in the past' }]);
   const selection = selectionFor(item, input);
+  if (source === 'WEBSITE' && input.startDate === cairoToday(now)) checkNotLeft(item, selection, cairoTime(now));
   const price = quote(item, selection);
   const available = await availability.availableFor(item, selection, { now, tx });
   return { item, selection, price, available, enough: available === null || available >= selection.quantity };
@@ -188,7 +198,8 @@ export const extendHold = (id, hours) =>
     if (booking.status !== 'PENDING') {
       throw unprocessable('INVALID_TRANSITION', `Only a pending booking has a hold to extend; this one is ${booking.status}.`, { from: booking.status });
     }
-    return { holdExpiresAt: new Date((booking.holdExpiresAt ?? now).getTime() + hours * HOUR_MS) };
+    // The status is written too: the expiry job may have changed it a moment ago.
+    return { status: 'PENDING', holdExpiresAt: new Date((booking.holdExpiresAt ?? now).getTime() + hours * HOUR_MS) };
   });
 
 export async function update(id, changes) {
@@ -197,5 +208,5 @@ export async function update(id, changes) {
 }
 
 export async function getCalendar({ from, to, categoryId }) {
-  return availability.getAdminCalendar(await itemModel.listNightly(categoryId), { from, to });
+  return availability.getAdminCalendar(await itemModel.listNightly(categoryId, parseDateOnly(from), parseDateOnly(to)), { from, to });
 }

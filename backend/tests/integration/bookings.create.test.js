@@ -1,7 +1,8 @@
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
-import { expireStaleHolds } from '../../src/services/booking.service.js';
+import { createBooking, expireStaleHolds, getQuote } from '../../src/services/booking.service.js';
+import { getPublicCalendar } from '../../src/services/availability.service.js';
 import { cairoToday } from '../../src/utils/dates.js';
 import { prisma, resetData } from '../setup/db.js';
 import { lt, makeBooking, makeCategory, makeHotel, makeItem } from '../setup/fixtures.js';
@@ -67,6 +68,11 @@ describe('POST /bookings', () => {
       priceBreakdown: { total: '1200.00', deposit: '500.00' },
     });
     expect((await book(stay({ startDate: '2027-08-10', endDate: '2027-08-11' }))).body.booking.reference).toBe(`PX-${year}-00002`);
+  });
+
+  it('drops the extra 0 of a local number written after +20', async () => {
+    await book(stay({ customerPhone: '+20 0100 123 4567' }));
+    expect((await prisma.booking.findFirst()).customerPhone).toBe('+201001234567');
   });
 
   it('concurrent bookings for last unit: one 201, one 409', async () => {
@@ -171,6 +177,39 @@ describe('POST /bookings', () => {
     const row = await prisma.booking.findFirst({ where: { itemId: taxi.id } });
     expect(row).toMatchObject({ endDate: null, routeId: route.id, roundTrip: true, pickupAddress: 'Corniche', pickupTime: '09:30' });
     expect(row.itemSnapshot.route.to.en).toBe('Agiba');
+  });
+});
+
+describe('time slots', () => {
+  let trip;
+  let slot;
+  beforeEach(async () => {
+    trip = await makeItem(await makeCategory({ bookingMode: 'ACTIVITY' }), { slug: 'trip', priceUnit: 'PER_PERSON', capacity: 5 });
+    slot = await prisma.timeSlot.create({ data: { itemId: trip.id, startTime: '19:00' } });
+  });
+  const party = (overrides = {}) => stay({ itemId: trip.id, endDate: null, timeSlotId: slot.id, ...overrides });
+
+  it('closing the only slot closes the trip, instead of selling it without a time', async () => {
+    await prisma.timeSlot.update({ where: { id: slot.id }, data: { active: false } });
+    expect(error(await book(party()))).toEqual([422, 'BOOKING_NOT_ALLOWED']);
+    expect(error(await book(party({ timeSlotId: null })))).toEqual([422, 'BOOKING_NOT_ALLOWED']);
+    const calendar = await request(app).get('/api/v1/items/trip/availability?from=2027-08-08&to=2027-08-09');
+    expect(calendar.body.data).toEqual([{ date: '2027-08-08', available: 0 }]);
+  });
+
+  it('refuses a slot that is not the item’s', async () => {
+    const open = await makeItem(await makeCategory({ bookingMode: 'ACTIVITY' }), { priceUnit: 'PER_PERSON' });
+    expect(error(await book(party({ itemId: open.id })))).toEqual([400, 'VALIDATION_FAILED']);
+  });
+
+  it('a departure that already left today cannot be booked on the site', async () => {
+    const selection = { itemId: trip.id, startDate: '2027-01-10', quantity: 1, adults: 1, children: 0, timeSlotId: slot.id, roundTrip: false };
+    const at = (time) => ({ now: new Date(`2027-01-10T${time}:00Z`) }); // Cairo is 2 hours ahead
+    expect((await getQuote(selection, at('16:59'))).canBook).toBe(true);
+    await expect(getQuote(selection, at('17:00'))).rejects.toMatchObject({ status: 400 });
+    expect((await getPublicCalendar('trip', { from: '2027-01-10', to: '2027-01-12' }, at('17:00'))).map((d) => d.available)).toEqual([0, 5]);
+    const phone = { ...selection, customerName: 'Late', customerPhone: '+201001234567', phoneIsWhatsapp: true };
+    expect((await createBooking(phone, { source: 'ADMIN', ...at('17:00') })).booking.reference).toMatch(/^PX-/);
   });
 });
 

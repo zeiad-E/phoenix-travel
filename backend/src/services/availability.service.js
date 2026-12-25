@@ -1,7 +1,7 @@
 import * as blockModel from '../models/availabilityBlock.model.js';
 import * as bookingModel from '../models/booking.model.js';
-import { inSeason, nightlyAvailability, remainingPlaces } from '../utils/availability.js';
-import { addDays, cairoToday, eachNight, nightsBetween, parseDateOnly } from '../utils/dates.js';
+import { inSeason, nightlyAvailability, remainingPlaces, unitsTaken } from '../utils/availability.js';
+import { addDays, cairoTime, cairoToday, eachNight, nightsBetween, parseDateOnly } from '../utils/dates.js';
 import { NIGHTLY_MODES } from '../validators/itemDetails.validators.js';
 import * as itemService from './item.service.js';
 
@@ -30,6 +30,14 @@ export async function getActivityRemaining(item, { date, timeSlotId }, opts) {
   return remainingPlaces(item, { date, timeSlotId }, bookings);
 }
 
+// Units a block may take on [from, to): what is left on the fullest night after bookings and the
+// other blocks. The season does not matter here.
+export async function getBlockableQuantity(item, { from, to }, { exceptBlockId, ...opts }) {
+  const { bookings, blocks } = await takenIn([item.id], { from, to }, opts);
+  const others = blocks.filter((block) => block.id !== exceptBlockId);
+  return Math.max(0, Math.min(...eachNight(from, to).map((date) => item.stockQuantity - unitsTaken(bookings, date) - unitsTaken(others, date))));
+}
+
 // Units left for a booking's dates, in the unit it books (rooms, people or rides). null = no
 // limit: vehicles are not counted, because the office confirms each trip (BKG-02).
 export async function availableFor(item, { startDate, endDate, timeSlotId }, opts) {
@@ -49,11 +57,13 @@ export async function getPublicCalendar(slug, range, { now = new Date() } = {}) 
   if (isNightly(item)) return nightlyAvailability(item, range, taken).map(past);
   return eachNight(range.from, range.to).map((date) => {
     if (item.category.bookingMode !== 'ACTIVITY') return past({ date, available: inSeason(item, date) ? null : 0 });
+    // Every time slot is switched off: closed, not "any time".
+    if (!item.timeSlots.length && item._count.timeSlots > 0) return { date, available: 0 };
     if (!item.timeSlots.length) return past({ date, available: remainingPlaces(item, { date, timeSlotId: null }, taken.bookings) });
     const slots = item.timeSlots.map((slot) => ({
       id: slot.id,
       startTime: slot.startTime,
-      available: date < today ? 0 : remainingPlaces(item, { date, timeSlotId: slot.id }, taken.bookings),
+      available: date < today || (date === today && slot.startTime <= cairoTime(now)) ? 0 : remainingPlaces(item, { date, timeSlotId: slot.id }, taken.bookings),
     }));
     const unlimited = slots.some((slot) => slot.available === null);
     return past({ date, available: unlimited ? null : slots.reduce((sum, slot) => sum + slot.available, 0), slots });

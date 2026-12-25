@@ -169,6 +169,14 @@ describe('GET /admin/calendar', () => {
     expect((await admin.get(`/api/v1/admin/calendar?from=2027-08-07&to=2027-08-12&categoryId=${none.id}`)).body.data).toEqual([]);
   });
 
+  it('keeps an archived apartment whose guests are still to come', async () => {
+    await makeBooking(flat, { status: 'CONFIRMED' });
+    await prisma.item.update({ where: { id: flat.id }, data: { archivedAt: new Date() } });
+    const rows = async (range) => (await admin.get(`/api/v1/admin/calendar?${range}`)).body.data.length;
+    expect(await rows('from=2027-08-07&to=2027-08-12')).toBe(1);
+    expect(await rows('from=2027-08-10&to=2027-08-12')).toBe(0);
+  });
+
   it('refuses impossible and too long ranges', async () => {
     for (const range of ['from=2027-02-30&to=2027-03-02', 'from=2027-01-01&to=2028-01-01']) {
       expect(error(await admin.get(`/api/v1/admin/calendar?${range}`))).toEqual([400, 'VALIDATION_FAILED']);
