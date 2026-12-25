@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { SUPPORTED_LANGS } from '../config/constants.js';
-import { isDateOnly } from '../utils/dates.js';
+import { MAX_NIGHTS, SUPPORTED_LANGS } from '../config/constants.js';
+import { COUNTRY_CODES } from '../utils/countries.js';
+import { isDateOnly, nightsBetween } from '../utils/dates.js';
 import { localizedSchema } from '../utils/localized.js';
 import { money } from '../utils/money.js';
 import { SLUG_PATTERN } from '../utils/slug.js';
@@ -24,7 +25,8 @@ export const moneySchema = z
 // A price that must be paid: 0 would sell the item for free.
 export const priceSchema = moneySchema.refine((value) => Number(value) > 0, 'must be more than 0');
 
-export const dateOnlySchema = z.string().refine(isDateOnly, 'must be a date, YYYY-MM-DD');
+// Years outside 2000-2099 are typing mistakes, and extreme ones do not fit the database's dates.
+export const dateOnlySchema = z.string().refine((value) => isDateOnly(value) && value.startsWith('20'), 'must be a date, YYYY-MM-DD');
 export const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be a time, HH:MM');
 
 // Text the admin types. Names need every language; other text may leave a language empty
@@ -48,6 +50,12 @@ export const PageQuery = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+// ?from&to: nights of [from, to), for calendars.
+export const NightsQuery = z
+  .object({ from: dateOnlySchema, to: dateOnlySchema })
+  .refine((range) => range.from < range.to, { message: 'must be after from', path: ['to'] })
+  .refine((range) => nightsBetween(range.from, range.to) <= MAX_NIGHTS, { message: `must be at most ${MAX_NIGHTS} nights after from`, path: ['to'] });
+
 // ?archived=true in a query string.
 export const booleanQuery = z.enum(['true', 'false']).transform((value) => value === 'true');
 
@@ -60,3 +68,10 @@ export function depositProblems(depositType, depositValue) {
   if (depositType === 'PERCENT' && Number(depositValue) > 100) return [{ path: 'body.depositValue', message: 'must be 100 or less for a PERCENT deposit' }];
   return [];
 }
+
+// An ISO 3166-1 alpha-2 country code in either case: "eg" → "EG".
+export const countrySchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .refine((code) => COUNTRY_CODES.has(code), 'must be a two-letter country code, e.g. EG');

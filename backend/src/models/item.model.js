@@ -49,6 +49,21 @@ export const listForAdmin = ({ categoryId, hotelId, archived }) =>
 
 export const findById = (id, db = prisma) => db.item.findUnique({ where: { id }, include: ADMIN_INCLUDE });
 
+// Rooms and apartments for the booking calendar.
+export const listNightly = (categoryId) =>
+  prisma.item.findMany({
+    where: { archivedAt: null, categoryId, category: { bookingMode: { in: ['STOCK', 'UNIT'] } } },
+    orderBy: ITEM_ORDER,
+    include: { category: CATEGORY_SELECT, hotel: { select: { id: true, slug: true, name: true } } },
+  });
+
+// An item with everything the price and availability of a booking depend on.
+export const findForBooking = (id, db = prisma) =>
+  db.item.findUnique({
+    where: { id },
+    include: { category: true, hotel: true, priceRules: true, routes: { where: { active: true } }, timeSlots: { where: { active: true } } },
+  });
+
 // An item with its category's booking mode, for the rules of its parts.
 export const findWithMode = (id, db = prisma) =>
   db.item.findUnique({ where: { id }, select: { id: true, stockQuantity: true, category: { select: { bookingMode: true } } } });
