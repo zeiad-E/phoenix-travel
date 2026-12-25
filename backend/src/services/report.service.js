@@ -1,6 +1,6 @@
 import * as reportModel from '../models/report.model.js';
 import { addDays, cairoToday } from '../utils/dates.js';
-import { BOOKING_STATUSES } from '../validators/report.validators.js';
+import { BOOKING_STATUSES } from '../validators/booking.validators.js';
 
 const TOP_ITEMS = 10;
 
