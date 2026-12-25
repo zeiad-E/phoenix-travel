@@ -1,0 +1,10 @@
+/* pages that say one thing: no paper, so the colour goes on to the footer */
+.notice {
+  background: var(--night);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}

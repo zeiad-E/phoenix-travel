@@ -1,0 +1,15 @@
+.error {
+  color: #fff;
+  background: var(--night);
+  padding-block: calc(var(--header) + 4rem) 8rem;
+}
+
+.error > div {
+  display: grid;
+  justify-items: start;
+  gap: 1.25rem;
+}
+
+.error h1 {
+  font-size: var(--text-xl);
+}

@@ -1,0 +1,138 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 25rem);
+  align-items: start;
+  gap: clamp(2.5rem, 6vw, 6rem);
+}
+
+.form {
+  position: relative;
+  grid-row: 1;
+  grid-column: 1;
+  display: grid;
+  gap: 1.375rem;
+  max-width: 38rem;
+}
+
+.phone {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 1rem;
+}
+
+.pickup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 10rem;
+  gap: 1rem;
+}
+
+.trouble {
+  font-weight: 600;
+  color: var(--crimson);
+}
+
+.trouble:empty {
+  display: none;
+}
+
+.trouble a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  margin-inline-end: 1.5rem;
+  text-underline-offset: 0.3em;
+}
+
+.form > :global(.button) {
+  justify-self: start;
+  min-width: 16rem;
+}
+
+.note {
+  margin-block-start: -0.5rem;
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+
+.summary {
+  position: sticky;
+  top: calc(var(--header) + 1.5rem);
+  display: grid;
+  gap: 0.875rem;
+  padding: clamp(1.125rem, 2vw, 1.75rem);
+  background: var(--foam);
+  border-radius: 6px;
+}
+
+.summary h2 {
+  font: var(--small-title);
+}
+
+.summary h3 {
+  font-family: var(--font-body);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.summary > a {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 600;
+  text-underline-offset: 0.3em;
+}
+
+.summary [data-loading] {
+  opacity: 0.5;
+}
+
+.photo {
+  overflow: hidden;
+  border-radius: 4px;
+  aspect-ratio: 16 / 9;
+}
+
+.photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.policy {
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.missing {
+  display: grid;
+  justify-items: start;
+  gap: 1.5rem;
+}
+
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .form {
+    grid-row: auto;
+  }
+
+  .summary {
+    position: static;
+  }
+
+  .form > :global(.button) {
+    justify-self: stretch;
+  }
+}
+
+@media (max-width: 520px) {
+  .phone,
+  .pickup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
