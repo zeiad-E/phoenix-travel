@@ -1,0 +1,112 @@
+# Checks the backend on every pull request, and again on main after a merge.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to the same branch or pull request stops the run it replaces.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: backend
+
+# The database passwords below are throwaway values for a database that lives only as long as
+# the job. The Postgres image must stay the one in docker-compose.yml.
+jobs:
+  schema:
+    name: Database schema
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: phoenix
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: phoenix
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U phoenix -d phoenix"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://phoenix:ci-only@localhost:5432/phoenix
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate
+
+      # Applies every migration to an empty database, then compares the result with
+      # schema.prisma. Exit code 2 means a schema change was made without a migration.
+      - name: Apply all migrations
+        run: npm run db:deploy
+      - name: Migrations match schema.prisma
+        run: npx prisma migrate diff --from-config-datasource --to-schema ../database/prisma/schema.prisma --exit-code
+
+      # If this fails, run `npm run db:snapshot` and commit the result.
+      - name: database/schema.sql is up to date
+        run: |
+          npm run db:snapshot
+          git diff --exit-code -- ../database/schema.sql
+
+  test:
+    name: Tests (${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      # Let the other shards finish, so one run shows every failing test.
+      fail-fast: false
+      matrix:
+        # Changing the number of shards? Also change the "/3" in the job name and the test command.
+        shard: [1, 2, 3]
+    services:
+      db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: phoenix
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: phoenix_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U phoenix -d phoenix_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Always required by src/config/env.js, but tests only connect to DATABASE_URL_TEST.
+      # The test database name must end in _test.
+      DATABASE_URL: postgresql://phoenix:ci-only@localhost:5432/phoenix_test
+      DATABASE_URL_TEST: postgresql://phoenix:ci-only@localhost:5432/phoenix_test
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate
+
+      # The vitest global setup applies the migrations before the first test.
+      - name: Run the tests
+        run: npx vitest run --shard=${{ matrix.shard }}/3

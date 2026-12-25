@@ -88,6 +88,7 @@ Every error has the same shape:
 | 422 | `WRONG_BOOKING_MODE` | This part does not apply to the item's booking mode (e.g. a route on an apartment). |
 | 404 | `BOOKING_NOT_FOUND`, `PAYMENT_PROVIDER_NOT_FOUND` | No such booking / no payment provider with that name is set up. |
 | 409 | `BLOCK_OVER_BOOKINGS` | Those units are already booked or blocked; `details.available` says how many are free. |
+| 404 | `REVIEW_NOT_FOUND` | No such review. |
 | 409 | `BOOKING_UNAVAILABLE` | The dates or places are taken; `details.available` says how many units are left. |
 | 422 | `BOOKING_NOT_ALLOWED` | The item cannot be booked on the site (hidden, WhatsApp-only, or without a price). |
 | 422 | `MIN_NIGHTS` / `TOO_MANY_GUESTS` / `NO_ROUND_TRIP` | The booking breaks one of the item's rules; `details` has the limit. |
@@ -98,6 +99,7 @@ Every error has the same shape:
 | 429 | `TOO_MANY_REQUESTS` | Rate limit reached; wait `Retry-After` seconds. |
 | 429 | `TOO_MANY_ATTEMPTS` | Too many failed logins; wait 15 minutes. |
 | 429 | `TOO_MANY_BOOKINGS` | More than 10 bookings from this IP in an hour. |
+| 429 | `TOO_MANY_REVIEWS` | This IP already sent 3 reviews in the last 24 hours. |
 | 501 | `PROVIDER_NOT_IMPLEMENTED` | The payment provider has keys but its integration is not written yet. |
 | 500 | `INTERNAL_ERROR` | A bug on our side; quote `requestId`. |
 | 503 | — | `GET /health` only: the database is down. |
@@ -152,6 +154,12 @@ A new booking is `PENDING` and holds its dates until `holdExpiresAt`. The office
 
 Vehicles have no stock count: the office confirms each trip.
 
+## Reviews and reports
+
+Anyone can review; nothing is public until an admin approves it. The review form has the same hidden `website` field as the booking form, and leaves out `email` and `itemId` when they are empty.
+
+Reports cover bookings by their **start date**, with `from` and `to` both included (the current month by default). Revenue counts only `CONFIRMED` and `COMPLETED` bookings. `bookings.csv` is the one endpoint that does not answer JSON: it is a UTF-8 file for Excel. Text that looks like a formula gets a leading apostrophe, so a customer cannot plant one.
+
 ## Rate limits
 
 Each IP may make **300 requests per 5 minutes** across the API. Sensitive endpoints (login, bookings, reviews) add stricter limits of their own. Every response carries the standard `RateLimit` and `RateLimit-Policy` headers.
@@ -178,6 +186,9 @@ Limits count the visitor's IP, so behind a proxy (Nginx, a load balancer) set `T
 | GET | `/items/{slug}/availability` | — | What is free, day by day |
 | POST | `/bookings/quote` | — | Price a booking |
 | POST | `/bookings` | — | Book |
+| GET | `/reviews` | — | Approved reviews, newest first (`featured`, paging) |
+| GET | `/reviews/summary` | — | Average, count and how many of each rating |
+| POST | `/reviews` | — | Send a review; it waits for approval |
 | POST | `/payments/{provider}/webhook` | provider signature | A payment result from Paymob or Fawry |
 | POST | `/admin/auth/login` | — | Sign in |
 | POST | `/admin/auth/refresh` | refresh cookie | New tokens |
@@ -206,3 +217,8 @@ Limits count the visitor's IP, so behind a proxy (Nginx, a load balancer) set `T
 | POST | `/admin/bookings/{id}/status` | admin | Confirm, cancel, complete, no-show |
 | POST | `/admin/bookings/{id}/extend-hold` | admin | Hold the dates longer |
 | GET | `/admin/calendar` | admin | Rooms and apartments with bookings, blocks and free units |
+| GET | `/admin/reviews` | admin | Every review, newest first (`status`, paging) |
+| PATCH, DELETE | `/admin/reviews/{id}` | admin | Approve, reject, feature, reply, edit; delete |
+| GET | `/admin/dashboard/counters` | admin | Pending bookings and reviews, starts today and in the next 7 days |
+| GET | `/admin/reports/summary` | admin | Bookings, revenue, occupancy, top items and nationalities for a period |
+| GET | `/admin/reports/bookings.csv` | admin | The period's bookings as a file for Excel |

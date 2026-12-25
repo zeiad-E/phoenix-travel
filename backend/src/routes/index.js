@@ -5,10 +5,13 @@ import { requireJsonBody } from '../middlewares/requireJsonBody.js';
 import { adminUsersRoutes } from './admin/adminUsers.routes.js';
 import { adminBookingsRoutes, adminCalendarRoutes } from './admin/bookings.routes.js';
 import { adminCategoriesRoutes } from './admin/categories.routes.js';
+import { adminDashboardRoutes } from './admin/dashboard.routes.js';
 import { adminHotelsRoutes } from './admin/hotels.routes.js';
 import { adminItemPartRoutes, adminItemsRoutes } from './admin/items.routes.js';
 import { adminMediaRoutes } from './admin/media.routes.js';
 import { authRoutes } from './admin/auth.routes.js';
+import { adminReportsRoutes } from './admin/reports.routes.js';
+import { adminReviewsRoutes } from './admin/reviews.routes.js';
 import { adminSettingsRoutes } from './admin/settings.routes.js';
 import { bookingsRoutes } from './public/bookings.routes.js';
 import { categoriesRoutes } from './public/categories.routes.js';
@@ -16,6 +19,7 @@ import { healthRoutes } from './public/health.routes.js';
 import { hotelsRoutes } from './public/hotels.routes.js';
 import { itemsRoutes } from './public/items.routes.js';
 import { paymentsRoutes } from './public/payments.routes.js';
+import { reviewsRoutes } from './public/reviews.routes.js';
 import { settingsRoutes } from './public/settings.routes.js';
 
 // Every route module of the API, by the path it is mounted at. To add a resource, write
@@ -33,6 +37,7 @@ const PUBLIC_MODULES = [
   ['/items', itemsRoutes],
   ['/bookings', bookingsRoutes],
   ['/payments', paymentsRoutes],
+  ['/reviews', reviewsRoutes],
 ];
 
 // Sign-in routes under /api/v1/admin/auth. They sit in front of the admin guard, because
@@ -51,6 +56,9 @@ const ADMIN_MODULES = [
   ['/media', adminMediaRoutes],
   ['/bookings', adminBookingsRoutes],
   ['/calendar', adminCalendarRoutes],
+  ['/reviews', adminReviewsRoutes],
+  ['/dashboard', adminDashboardRoutes],
+  ['/reports', adminReportsRoutes],
 ];
 
 export function createApiRouter() {

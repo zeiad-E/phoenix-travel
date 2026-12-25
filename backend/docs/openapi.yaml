@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Phoenix Travel API
-  version: 0.5.0
+  version: 0.6.0
   description: |
     REST API for the Phoenix Travel website (Marsa Matrouh, Egypt) and its dashboard.
 
@@ -57,6 +57,19 @@ tags:
     description: |
       Calls made by payment providers, not by the site. Only cash is available today; Paymob and Fawry
       answer 404 until their keys are set, then `501 PROVIDER_NOT_IMPLEMENTED` until they are integrated.
+  - name: Reviews
+    description: |
+      Guest reviews. Anyone may send one (no booking needed), and none is public until an admin
+      approves it. The sender's email is never shown publicly.
+  - name: Admin reviews
+    description: The moderation queue. Approve, reject, hide, feature, reply to, edit and delete reviews.
+  - name: Admin reports
+    description: |
+      The dashboard's counters and reports (ADM-51, RPT-01 to RPT-03).
+
+      **Period:** `from` and `to` are calendar days, both included, compared with the booking's
+      `startDate`. Send both, or neither for the current month in Cairo. At most 366 days, and `from`
+      not after `to`; anything else is `400 VALIDATION_FAILED`.
 paths:
   /health:
     get:
@@ -1716,6 +1729,240 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /reviews:
+    get:
+      tags: [Reviews]
+      summary: Approved reviews, newest first
+      description: |
+        Review text is returned in the language it was written in. Only the names of the item and category
+        are localized; both are null when the review names none, or when it is hidden.
+      operationId: listReviews
+      parameters:
+        - $ref: '#/components/parameters/Lang'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - { name: featured, in: query, description: '`true` returns only the reviews picked for the home page.', schema: { type: boolean } }
+      responses:
+        '200':
+          description: One page of reviews.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/PublicReview' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+    post:
+      tags: [Reviews]
+      summary: Send a review
+      description: |
+        The review waits for an admin's approval before it appears. Each IP may send 3 a day
+        (`429 TOO_MANY_REVIEWS`); requests that fail validation do not count. Leave `email` and `itemId`
+        out when they are empty.
+
+        `website` is a trap for bots: keep the field in the form but hidden from people, and always send
+        it empty. When it is filled in, the answer is the same `201` and nothing is saved.
+      operationId: createReview
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateReviewRequest' }
+            example: { name: Anna Schmidt, country: DE, email: anna@example.com, rating: 5, comment: 'A respectable, very good company.', website: '' }
+      responses:
+        '201':
+          description: Received, waiting for approval.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [review]
+                properties:
+                  review:
+                    type: object
+                    required: [status]
+                    properties:
+                      status: { type: string, enum: [PENDING] }
+              example: { review: { status: PENDING } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429':
+          description: This IP already sent 3 reviews today (`TOO_MANY_REVIEWS`), or the general limit was reached (`TOO_MANY_REQUESTS`).
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /reviews/summary:
+    get:
+      tags: [Reviews]
+      summary: Average rating and number of reviews
+      description: Counts approved reviews only.
+      operationId: getReviewSummary
+      responses:
+        '200':
+          description: The summary.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewSummary' }
+
+  /admin/reviews:
+    get:
+      tags: [Admin reviews]
+      summary: Every review, newest first
+      operationId: adminListReviews
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/ReviewStatus' } }
+      responses:
+        '200':
+          description: One page of reviews.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/AdminReview' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /admin/reviews/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [Admin reviews]
+      summary: Moderate, feature, reply to or edit a review
+      description: |
+        Send only the fields to change. To hide an approved review, set `status` to `REJECTED`, or to
+        `PENDING` to put it back in the queue. A featured review is public only while it is approved.
+        `null` or an empty `reply` removes the reply.
+      operationId: adminUpdateReview
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateReviewRequest' }
+            example: { status: APPROVED, featured: true, reply: 'Thank you, Anna!' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [review]
+                properties:
+                  review: { $ref: '#/components/schemas/AdminReview' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    delete:
+      tags: [Admin reviews]
+      summary: Delete a review for good
+      operationId: adminDeleteReview
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/dashboard/counters:
+    get:
+      tags: [Admin reports]
+      summary: Counters for the dashboard home and badges
+      description: Days are Cairo calendar days. The two "starts" counters never count the same booking twice.
+      operationId: adminDashboardCounters
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200':
+          description: The counters.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DashboardCounters' }
+              example: { pendingBookings: 3, pendingReviews: 2, todayStarts: 1, upcoming7Days: 8 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /admin/reports/summary:
+    get:
+      tags: [Admin reports]
+      summary: Report for a period
+      description: |
+        Bookings, revenue, occupancy and nationalities for a period (see the tag for the period rules).
+        "Sold" means `CONFIRMED` or `COMPLETED`: only sold bookings count as revenue, booked nights, top
+        items and nationalities. A booking's whole price counts on its start date. Names come back raw
+        (`{ "en": ..., "ar": ... }`).
+      operationId: adminReportSummary
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      parameters:
+        - { name: from, in: query, required: false, description: 'First day, included. Needs `to`.', schema: { type: string, format: date }, example: '2027-08-01' }
+        - { name: to, in: query, required: false, description: 'Last day, included. Needs `from`.', schema: { type: string, format: date }, example: '2027-08-31' }
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReportSummary' }
+              example:
+                period: { from: '2027-08-01', to: '2027-08-31' }
+                bookingsByStatus: { PENDING: 1, CONFIRMED: 2, COMPLETED: 1, CANCELLED: 1, NO_SHOW: 0, EXPIRED: 0 }
+                bookingsByCategory:
+                  - { categoryId: cmc1, slug: apartments, name: { en: Apartments, ar: شقق }, count: 3 }
+                  - { categoryId: cmc2, slug: safari, name: { en: Safari, ar: سفاري }, count: 2 }
+                revenueByCategory:
+                  - { categoryId: cmc1, slug: apartments, name: { en: Apartments, ar: شقق }, revenue: '9000.00' }
+                  - { categoryId: cmc2, slug: safari, name: { en: Safari, ar: سفاري }, revenue: '1200.00' }
+                revenueByMonth: [{ month: 2027-08, bookings: 3, revenue: '10200.00' }]
+                revenueByPaymentMethod: [{ paymentMethod: CASH, revenue: '10200.00' }]
+                occupancy:
+                  - { itemId: cmi1, name: { en: Panorama 502, ar: بانوراما 502 }, hotelName: null, bookedNights: 6, availableNights: 31, rate: 0.1935 }
+                topItems:
+                  - { itemId: cmi1, name: { en: Panorama 502, ar: بانوراما 502 }, hotelName: null, bookings: 2, revenue: '9000.00' }
+                  - { itemId: cmi2, name: { en: Desert day, ar: يوم في الصحراء }, hotelName: null, bookings: 1, revenue: '1200.00' }
+                nationalities: [{ nationality: EG, count: 2 }, { nationality: null, count: 1 }]
+                reviews: { average: 4.33, pending: 2 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /admin/reports/bookings.csv:
+    get:
+      tags: [Admin reports]
+      summary: Download the bookings of a period
+      description: |
+        A CSV file for Excel: UTF-8 with a byte order mark, comma-separated, a header row, then one row per
+        booking by start date (see the tag for the period rules). Dates are `YYYY-MM-DD` and money has 2
+        decimals. Internal notes are not in the file.
+
+        Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return (also after a `;` or a line
+        break) gets an apostrophe in front, so Excel never runs what a customer typed as a formula. Phone
+        numbers therefore read `'+201000000000`.
+      operationId: adminBookingsCsv
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      parameters:
+        - { name: from, in: query, required: false, description: 'First day, included. Needs `to`.', schema: { type: string, format: date }, example: '2027-08-01' }
+        - { name: to, in: query, required: false, description: 'Last day, included. Needs `from`.', schema: { type: string, format: date }, example: '2027-08-31' }
+        - { name: status, in: query, required: false, description: Only bookings with this status., schema: { type: string, enum: [PENDING, CONFIRMED, COMPLETED, CANCELLED, NO_SHOW, EXPIRED] } }
+      responses:
+        '200':
+          description: The file.
+          headers:
+            Content-Disposition: { schema: { type: string }, description: 'The file name with the period, e.g. `attachment; filename=bookings_2027-08-01_2027-08-31.csv`.' }
+          content:
+            text/csv:
+              schema: { type: string }
+              example: |
+                Reference,Status,Source,Start date,End date,Category,Item (English),Item (Arabic),Quantity,Adults,Children,Customer,Phone,Phone has WhatsApp,Email,Nationality,Notes,Total (EGP),Deposit (EGP),Deposit received,Payment method,Payment status,Booked on
+                PX-2027-00001,CONFIRMED,WEBSITE,2027-08-08,2027-08-10,apartments,Panorama 502,بانوراما 502,1,2,0,Mona Ahmed,'+201000000000,yes,mona@example.com,EG,"Sea view, please",1250.00,0.00,no,CASH,UNPAID,2027-08-02
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
 components:
   securitySchemes:
     adminCookie:
@@ -2675,6 +2922,207 @@ components:
               endDate: { type: string, format: date }
               quantity: { type: integer }
               note: { type: [string, 'null'] }
+
+    ReviewStatus: { type: string, enum: [PENDING, APPROVED, REJECTED] }
+
+    CreateReviewRequest:
+      type: object
+      required: [name, country, rating, comment]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        country: { type: string, description: 'ISO 3166-1 alpha-2 code, in either case.', example: DE }
+        email: { type: string, format: email, maxLength: 254, description: Only the admin sees it. }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string, minLength: 10, maxLength: 2000 }
+        itemId: { type: string, maxLength: 64, description: The item the review is about. Must be visible on the site. }
+        website: { type: string, description: Trap for bots. Always send it empty. }
+
+    PublicReview:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string, example: Anna Schmidt }
+        country: { type: string, description: 'ISO 3166-1 alpha-2 code, shown as a flag.', example: DE }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string }
+        featured: { type: boolean }
+        reply: { type: [string, 'null'], description: The company's public answer. }
+        repliedAt: { type: [string, 'null'], format: date-time }
+        item:
+          type: [object, 'null']
+          properties:
+            slug: { type: string }
+            name: { type: string }
+        category:
+          type: [object, 'null']
+          properties:
+            slug: { type: string }
+            name: { type: string }
+        createdAt: { type: string, format: date-time }
+
+    ReviewSummary:
+      type: object
+      required: [average, count, distribution]
+      properties:
+        average: { type: [number, 'null'], description: 'One decimal. null while there are no reviews.', example: 4.7 }
+        count: { type: integer, example: 3 }
+        distribution:
+          type: object
+          description: How many reviews gave each rating.
+          additionalProperties: { type: integer }
+          example: { '1': 0, '2': 0, '3': 0, '4': 1, '5': 2 }
+
+    AdminReviewRef:
+      type: [object, 'null']
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        name: { $ref: '#/components/schemas/LocalizedText' }
+
+    AdminReview:
+      type: object
+      properties:
+        id: { type: string }
+        status: { $ref: '#/components/schemas/ReviewStatus' }
+        featured: { type: boolean }
+        name: { type: string }
+        country: { type: string, example: DE }
+        email: { type: [string, 'null'] }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string }
+        reply: { type: [string, 'null'] }
+        repliedAt: { type: [string, 'null'], format: date-time, description: When the current reply was written. }
+        item: { $ref: '#/components/schemas/AdminReviewRef' }
+        category: { $ref: '#/components/schemas/AdminReviewRef' }
+        internalNote: { type: [string, 'null'], description: 'Never public, e.g. a mark on sample reviews.' }
+        moderatedAt: { type: [string, 'null'], format: date-time, description: When it was approved or rejected. null while pending. }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    UpdateReviewRequest:
+      type: object
+      minProperties: 1
+      properties:
+        status: { $ref: '#/components/schemas/ReviewStatus' }
+        featured: { type: boolean }
+        reply: { type: [string, 'null'], maxLength: 2000 }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        comment: { type: string, minLength: 10, maxLength: 2000 }
+    DashboardCounters:
+      type: object
+      required: [pendingBookings, pendingReviews, todayStarts, upcoming7Days]
+      properties:
+        pendingBookings: { type: integer, description: 'Pending bookings whose hold has not run out.' }
+        pendingReviews: { type: integer, description: Reviews waiting for a decision. }
+        todayStarts: { type: integer, description: Confirmed bookings that start today. }
+        upcoming7Days: { type: integer, description: 'Confirmed bookings that start in the 7 days after today (tomorrow is the first).' }
+
+    ReportAmount:
+      type: string
+      pattern: '^\d+\.\d{2}$'
+      description: A total in EGP with 2 decimals.
+      example: '10200.00'
+
+    ReportSummary:
+      type: object
+      required: [period, bookingsByStatus, bookingsByCategory, revenueByCategory, revenueByMonth, revenueByPaymentMethod, occupancy, topItems, nationalities, reviews]
+      properties:
+        period:
+          type: object
+          description: The days the report covers, both included.
+          required: [from, to]
+          properties:
+            from: { type: string, format: date }
+            to: { type: string, format: date }
+        bookingsByStatus:
+          type: object
+          description: Bookings per saved status; every status is present. A hold that just ran out stays `PENDING` until the expiry job marks it.
+          required: [PENDING, CONFIRMED, COMPLETED, CANCELLED, NO_SHOW, EXPIRED]
+          additionalProperties: { type: integer }
+        bookingsByCategory:
+          type: array
+          description: Bookings of any status. Categories without bookings are left out.
+          items:
+            type: object
+            required: [categoryId, slug, name, count]
+            properties:
+              categoryId: { type: string }
+              slug: { type: string }
+              name: { $ref: '#/components/schemas/LocalizedText' }
+              count: { type: integer }
+        revenueByCategory:
+          type: array
+          description: The same categories, with the revenue of their sold bookings.
+          items:
+            type: object
+            required: [categoryId, slug, name, revenue]
+            properties:
+              categoryId: { type: string }
+              slug: { type: string }
+              name: { $ref: '#/components/schemas/LocalizedText' }
+              revenue: { $ref: '#/components/schemas/ReportAmount' }
+        revenueByMonth:
+          type: array
+          description: Sold bookings and their revenue. Every month the period touches is present.
+          items:
+            type: object
+            required: [month, bookings, revenue]
+            properties:
+              month: { type: string, pattern: '^\d{4}-\d{2}$' }
+              bookings: { type: integer }
+              revenue: { $ref: '#/components/schemas/ReportAmount' }
+        revenueByPaymentMethod:
+          type: array
+          description: Cash and online revenue. Methods without sold bookings are left out.
+          items:
+            type: object
+            required: [paymentMethod, revenue]
+            properties:
+              paymentMethod: { type: string, enum: [CASH, PAYMOB, FAWRY] }
+              revenue: { $ref: '#/components/schemas/ReportAmount' }
+        occupancy:
+          type: array
+          description: |
+            Every apartment and hotel room type. Archived ones appear only if they had booked nights in the
+            period. A stay that starts before the period or ends after it counts only its nights inside.
+          items:
+            type: object
+            required: [itemId, name, hotelName, bookedNights, availableNights, rate]
+            properties:
+              itemId: { type: string }
+              name: { $ref: '#/components/schemas/LocalizedText' }
+              hotelName: { description: "The room's hotel; null for anything else.", oneOf: [{ $ref: '#/components/schemas/LocalizedText' }, { type: 'null' }] }
+              bookedNights: { type: integer, description: 'Nights of sold bookings, times their quantity.' }
+              availableNights: { type: integer, description: 'Units times the nights the item is open (`availableFrom` / `availableTo`). Blocked dates are not taken off.' }
+              rate: { type: number, description: '`bookedNights / availableNights`, 4 decimals; 0 when no night is available. Above 1 only if units or open dates were cut after they were booked.' }
+        topItems:
+          type: array
+          description: The 10 items with the most sold bookings, then the most revenue.
+          items:
+            type: object
+            required: [itemId, name, hotelName, bookings, revenue]
+            properties:
+              itemId: { type: string }
+              name: { $ref: '#/components/schemas/LocalizedText' }
+              hotelName: { description: "The room's hotel; null for anything else.", oneOf: [{ $ref: '#/components/schemas/LocalizedText' }, { type: 'null' }] }
+              bookings: { type: integer }
+              revenue: { $ref: '#/components/schemas/ReportAmount' }
+        nationalities:
+          type: array
+          description: Sold bookings per customer nationality, most first.
+          items:
+            type: object
+            required: [nationality, count]
+            properties:
+              nationality: { type: [string, 'null'], description: ISO 3166-1 alpha-2 code; null when the customer did not give one. }
+              count: { type: integer }
+        reviews:
+          type: object
+          description: The state of the reviews now, whatever the period.
+          required: [average, pending]
+          properties:
+            average: { type: [number, 'null'], description: 'Average rating of all approved reviews, 2 decimals; null when there are none.' }
+            pending: { type: integer, description: Reviews waiting for a decision. }
   responses:
     BadRequest:
       description: The request is invalid (`VALIDATION_FAILED`, `INVALID_JSON`).
