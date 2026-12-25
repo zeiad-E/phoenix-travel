@@ -14,7 +14,7 @@
 .field :is(input, select, textarea) {
   width: 100%;
   min-width: 0;
-  min-height: 3.25rem;
+  min-height: var(--control, 3.25rem);
   padding: 0.625rem 0.875rem;
   font: inherit;
   color: var(--ink);
@@ -40,7 +40,7 @@
 }
 
 .field input {
-  height: 3.25rem;
+  height: var(--control, 3.25rem);
 }
 
 .field textarea {
