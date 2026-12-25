@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Phoenix Travel API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     REST API for the Phoenix Travel website (Marsa Matrouh, Egypt) and its dashboard.
 
@@ -18,6 +18,17 @@ servers:
 tags:
   - name: System
     description: Health and service status
+  - name: Admin auth
+    description: |
+      Dashboard sign-in. Login sets two httpOnly cookies: `px_at` (access token, a JWT valid 15 minutes)
+      and `px_rt` (refresh token, valid 7 days, sent only to `/admin/auth/*`). When an admin call answers
+      401, call `/admin/auth/refresh` once and retry. Login, refresh and logout need no access token.
+      Dashboard writes accept `application/json` (or `multipart/form-data` for uploads) only: other
+      body types get `415 UNSUPPORTED_MEDIA_TYPE`.
+  - name: Admin accounts
+    description: |
+      Any signed-in admin can list, add, edit and remove admins. Admins cannot delete their own account,
+      and the last admin can never be deleted.
 
 paths:
   /health:
@@ -40,6 +51,192 @@ paths:
               schema: { $ref: '#/components/schemas/Health' }
               example: { status: error, db: down }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /admin/auth/login:
+    post:
+      tags: [Admin auth]
+      summary: Sign in
+      description: |
+        Checks the username and password, then sets the `px_at` and `px_rt` cookies.
+        A wrong password and an unknown username get the same `401 INVALID_CREDENTIALS`.
+        Failed attempts are limited to 5 per username and 20 in total per IP every 15 minutes
+        (`429 TOO_MANY_ATTEMPTS`); successful sign-ins do not count.
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Signed in. Both cookies are set.
+          headers:
+            Set-Cookie: { schema: { type: string }, description: '`px_at` (path /, 15 min) and `px_rt` (path /api/v1/admin/auth, 7 days), both httpOnly and SameSite=Lax.' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: Wrong username or password (`INVALID_CREDENTIALS`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /admin/auth/refresh:
+    post:
+      tags: [Admin auth]
+      summary: Get new tokens
+      description: |
+        Swaps the refresh token in the `px_rt` cookie for a new pair and sets both cookies again.
+        The old refresh token stops working at once (rotation). If it is missing, unknown or expired,
+        the answer is `401 INVALID_REFRESH_TOKEN` and the cookies are left as they are. If another tab
+        refreshed at the same moment, its new cookies are already in place, so retry the original request
+        once before sending the admin to the login page.
+      operationId: refresh
+      parameters:
+        - { name: px_rt, in: cookie, required: true, schema: { type: string }, description: The refresh token set at login. }
+      responses:
+        '200':
+          description: New tokens. Both cookies are set again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401':
+          description: The refresh token is missing, unknown or expired (`INVALID_REFRESH_TOKEN`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/auth/logout:
+    post:
+      tags: [Admin auth]
+      summary: Sign out
+      description: Deletes this browser's refresh token and clears both cookies. Always answers 204.
+      operationId: logout
+      responses:
+        '204': { description: Signed out. }
+
+  /admin/auth/me:
+    get:
+      tags: [Admin auth]
+      summary: The signed-in admin
+      operationId: me
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200':
+          description: The admin the access token belongs to.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [admin]
+                properties:
+                  admin: { $ref: '#/components/schemas/Admin' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /admin/admins:
+    get:
+      tags: [Admin accounts]
+      summary: List admins
+      description: Every admin account, oldest first.
+      operationId: listAdmins
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200':
+          description: All admins.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Admin' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Admin accounts]
+      summary: Add an admin
+      description: The new admin can sign in at once with this username and password.
+      operationId: createAdmin
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateAdminRequest' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: The username is already used (`USERNAME_TAKEN`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+
+  /admin/admins/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, maxLength: 64 }, description: The admin's id. }
+    patch:
+      tags: [Admin accounts]
+      summary: Edit an admin
+      description: |
+        Changes the username, the password, or both. A new password signs that admin out on every device
+        at once, access tokens included. Admins who change their own password stay signed in on this device: the
+        response sets fresh `px_at` and `px_rt` cookies.
+      operationId: updateAdmin
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateAdminRequest' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: No admin with this id (`ADMIN_NOT_FOUND`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: The new username is already used (`USERNAME_TAKEN`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    delete:
+      tags: [Admin accounts]
+      summary: Remove an admin
+      description: Deletes the account and signs it out everywhere at once.
+      operationId: deleteAdmin
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: No admin with this id (`ADMIN_NOT_FOUND`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: You cannot delete your own account (`CANNOT_DELETE_SELF`), or this is the last admin (`LAST_ADMIN`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
 components:
   securitySchemes:
@@ -103,6 +300,64 @@ components:
           details:
             - { path: body.name, message: is required }
 
+    Admin:
+      type: object
+      required: [id, username, createdAt]
+      properties:
+        id: { type: string, example: cmj4x1q2w0000abcd1234efgh }
+        username: { type: string, example: moamen }
+        lastLoginAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+
+    AdminResponse:
+      type: object
+      required: [admin]
+      properties:
+        admin: { $ref: '#/components/schemas/Admin' }
+
+    CreateAdminRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { $ref: '#/components/schemas/Username' }
+        password: { $ref: '#/components/schemas/NewPassword' }
+
+    UpdateAdminRequest:
+      type: object
+      minProperties: 1
+      description: Send a new username, a new password, or both.
+      properties:
+        username: { $ref: '#/components/schemas/Username' }
+        password: { $ref: '#/components/schemas/NewPassword' }
+
+    Username:
+      type: string
+      pattern: '^[a-zA-Z0-9._-]{3,32}$'
+      description: '3-32 characters: letters, digits, dot, dash or underscore. Case and surrounding spaces are ignored: the username is stored in lower case.'
+      example: moamen
+
+    NewPassword:
+      type: string
+      format: password
+      minLength: 8
+      description: At least 8 characters and at most 72 bytes (an Arabic letter takes 2 bytes).
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, maxLength: 64, example: moamen }
+        password: { type: string, format: password, maxLength: 1024 }
+
+    Session:
+      type: object
+      required: [admin, accessToken, expiresIn]
+      description: The refresh token is never in the body; it lives only in the httpOnly `px_rt` cookie.
+      properties:
+        admin: { $ref: '#/components/schemas/Admin' }
+        accessToken: { type: string, description: The same JWT as the `px_at` cookie, for API clients and the Authorize button above. }
+        expiresIn: { type: integer, description: Seconds until the access token expires., example: 900 }
+
     LocalizedText:
       type: object
       description: Text in each supported language. Public responses return the resolved string instead.
@@ -127,6 +382,11 @@ components:
           schema: { $ref: '#/components/schemas/ValidationError' }
     Unauthorized:
       description: Not signed in, or the access token expired (`UNAUTHENTICATED`). Call `POST /admin/auth/refresh` and retry.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    UnsupportedMediaType:
+      description: Dashboard writes accept `application/json` or `multipart/form-data` only (`UNSUPPORTED_MEDIA_TYPE`).
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

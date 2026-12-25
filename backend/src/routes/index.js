@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import { API_PREFIX } from '../config/constants.js';
 import { requireAdmin } from '../middlewares/requireAdmin.js';
+import { requireJsonBody } from '../middlewares/requireJsonBody.js';
+import { adminUsersRoutes } from './admin/adminUsers.routes.js';
+import { authRoutes } from './admin/auth.routes.js';
 import { healthRoutes } from './public/health.routes.js';
 
 // Every route module of the API, by the path it is mounted at. To add a resource, write
@@ -14,17 +17,23 @@ const PUBLIC_MODULES = [
   ['/health', healthRoutes],
 ];
 
+// Sign-in routes under /api/v1/admin/auth. They sit in front of the admin guard, because
+// login, refresh and logout must work without an access token.
+const AUTH_MODULE = ['/auth', authRoutes];
+
 // The dashboard, under /api/v1/admin. Every module here sits behind requireAdmin, which runs
-// before any of them, so an unknown /admin path also answers 401 to a visitor and reveals
-// nothing. (P3 adds the login/refresh/logout routes, which must stay reachable without a
-// token, in front of the guard.)
-const ADMIN_MODULES = [];
+// before any of them, so an unknown /admin path also answers 401 to a visitor and reveals nothing.
+const ADMIN_MODULES = [
+  ['/admins', adminUsersRoutes],
+];
 
 export function createApiRouter() {
   const router = Router();
   for (const [path, routes] of PUBLIC_MODULES) router.use(path, routes());
 
   const admin = Router();
+  admin.use(requireJsonBody()); // CSRF defence for every dashboard write, sign-in included
+  admin.use(AUTH_MODULE[0], AUTH_MODULE[1]());
   admin.use(requireAdmin());
   for (const [path, routes] of ADMIN_MODULES) admin.use(path, routes());
   router.use('/admin', admin);
@@ -35,7 +44,7 @@ export function createApiRouter() {
 // Every METHOD + full path the API serves, e.g. { method: 'GET', path: '/api/v1/health' }.
 // The OpenAPI coverage test uses it to prove every route is documented.
 export function listRoutes() {
-  const modules = [...PUBLIC_MODULES, ...ADMIN_MODULES.map(([path, routes]) => [`/admin${path}`, routes])];
+  const modules = [...PUBLIC_MODULES, ...[AUTH_MODULE, ...ADMIN_MODULES].map(([path, routes]) => [`/admin${path}`, routes])];
   return modules.flatMap(([base, routes]) =>
     routes()
       .stack.filter((layer) => layer.route)

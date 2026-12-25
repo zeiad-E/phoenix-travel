@@ -351,7 +351,7 @@ All ids are `String @id @default(cuid())` unless noted. All tables have `created
   - `GET /api/v1/admin/auth/me`
 - Mounting: the auth routes go in `routes/index.js` on the `/admin` router **before** `admin.use(requireAdmin())`; every other admin module goes in `ADMIN_MODULES`, behind the guard. Test: `every /admin route except login/refresh/logout → 401 without a token`.
 - The login limiter keys on IP + username with `ipKeyGenerator(req.ip)` (express-rate-limit v8 rejects a key generator that reads `req.ip` raw).
-- The dashboard (P9) calls `refresh` when an admin request returns 401, then retries once; if refresh fails it goes to the login page.
+- The dashboard (P9) calls `refresh` when an admin request returns 401, then retries once; if refresh fails it still retries the original request once (another tab may have refreshed at the same moment: a failed refresh leaves the cookies alone), and only then goes to the login page.
 - A job (with the hold-expiry job in P5-T3) deletes expired `RefreshToken` rows.
 - [ ] Tests:
   - `login with correct password sets both cookies and returns admin without passwordHash`
@@ -731,7 +731,7 @@ Every page:
 All pages are under `app/[lang]/admin/`, reached only through `/{lang}/{ADMIN_PATH}`, `noindex`, Arabic by default (ADM-03), and usable on a phone (ADM-04). A `requireAdmin` layout calls `GET /admin/auth/me` server-side and redirects to login on 401.
 
 ### Task P9-T1: Login + shell + overview
-- Login page (username + password, error states, 429 message). `lib/api/client.js` gets a 401 handler: call `POST /admin/auth/refresh` once, retry, else go to login.
+- Login page (username + password, error states, 429 message). `lib/api/client.js` gets a 401 handler: call `POST /admin/auth/refresh` once (one refresh in flight per tab), then retry the original request once whatever refresh answered (another tab may have refreshed first), else go to login.
 - Shell: sidebar (collapses to a bottom bar on mobile) with badges from `/admin/dashboard/counters`, a language toggle and logout.
 - Overview: KPI cards (pending bookings, today's starts, next 7 days, pending reviews) and the latest 10 bookings.
 - [ ] Commit.

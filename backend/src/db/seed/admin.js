@@ -1,22 +1,23 @@
-import { hashPassword, PASSWORD_MIN_LENGTH } from '../../utils/password.js';
+import { hashPassword } from '../../utils/password.js';
+import { normalizeUsername, passwordSchema, usernameSchema, USERNAME_PATTERN } from '../../validators/admin.validators.js';
 
-export const USERNAME_PATTERN = /^[a-zA-Z0-9._-]{3,32}$/;
+export { USERNAME_PATTERN };
 
+// The same rules as the dashboard API. Returns a message, or null when both are valid.
 export function checkAdminCredentials(username, password) {
-  if (!USERNAME_PATTERN.test(username ?? '')) {
-    return 'Username must be 3-32 characters: letters, digits, dot, dash or underscore.';
-  }
-  if ((password ?? '').length < PASSWORD_MIN_LENGTH) {
-    return `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`;
-  }
+  const user = usernameSchema.safeParse(username ?? '');
+  if (!user.success) return `Username ${user.error.issues[0].message}.`;
+  const pass = passwordSchema.safeParse(password ?? '');
+  if (!pass.success) return `Password ${pass.error.issues[0].message}.`;
   return null;
 }
 
 // Creates the admin, or (with resetPassword) sets a new password on an existing one.
 // Returns 'created' | 'updated' | 'exists'.
-export async function ensureAdmin(prisma, username, password, { resetPassword = false } = {}) {
-  const problem = checkAdminCredentials(username, password);
+export async function ensureAdmin(prisma, rawUsername, password, { resetPassword = false } = {}) {
+  const problem = checkAdminCredentials(rawUsername, password);
   if (problem) throw new Error(problem);
+  const username = normalizeUsername(rawUsername);
 
   const existing = await prisma.adminUser.findUnique({ where: { username } });
   if (existing && !resetPassword) return 'exists';
@@ -24,8 +25,8 @@ export async function ensureAdmin(prisma, username, password, { resetPassword = 
   const passwordHash = await hashPassword(password);
   if (existing) {
     await prisma.$transaction([
-      prisma.adminUser.update({ where: { id: existing.id }, data: { passwordHash } }),
-      // A new password signs the account out everywhere.
+      // A new password signs the account out everywhere (see AdminUser.sessionVersion).
+      prisma.adminUser.update({ where: { id: existing.id }, data: { passwordHash, sessionVersion: { increment: 1 } } }),
       prisma.refreshToken.deleteMany({ where: { adminId: existing.id } }),
     ]);
     return 'updated';

@@ -5,8 +5,10 @@ import { createInterface } from 'node:readline';
 import { Writable } from 'node:stream';
 import { prisma } from '../src/db/prisma.js';
 import { checkAdminCredentials, ensureAdmin, USERNAME_PATTERN } from '../src/db/seed/admin.js';
+import { normalizeUsername } from '../src/validators/admin.validators.js';
 
-const username = process.argv[2];
+// Usernames are stored in lower case (see validators/admin.validators.js).
+const username = normalizeUsername(process.argv[2] ?? '');
 if (!username) {
   console.error('Usage: npm run admin:create -- <username>');
   process.exit(1);
