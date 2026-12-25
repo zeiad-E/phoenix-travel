@@ -1,0 +1,391 @@
+/*
+ * Written as a normal page first: a still picture with the first chapter on it, then the other
+ * chapters as a list. That is what visitors get with reduced motion, without WebGL or without
+ * JavaScript. The pinned version, further down, is built on top of it.
+ */
+.voyage {
+  position: relative;
+  isolation: isolate;
+  background: var(--night);
+  color: #fff;
+}
+
+.still,
+.still img {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 100svh;
+  object-fit: cover;
+}
+
+.still {
+  z-index: -3;
+}
+
+/* the shade behind the words deepens the picture in the colour of the hour, it does not grey it */
+.still::after,
+.beat::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  mix-blend-mode: multiply;
+}
+
+.still::after {
+  z-index: 0;
+  inset: 0 0 auto;
+  height: 100svh;
+  background: linear-gradient(#fff 30%, #8a4a86);
+}
+
+.canvas,
+.hours,
+.hint,
+.beat::before {
+  display: none;
+}
+
+.beats {
+  padding-block-end: var(--section);
+}
+
+.beat {
+  position: relative;
+  width: min(40rem, 100% - 2 * var(--gutter));
+  margin-inline: var(--gutter);
+  padding-block: 2.5rem;
+  display: grid;
+  justify-items: start;
+  gap: 1.25rem;
+}
+
+.beat:first-child {
+  min-height: 100svh;
+  align-content: end;
+}
+
+.beat :is(h1, h2) {
+  font-size: var(--text-xl);
+}
+
+.beat:first-child h1,
+.finale h2 {
+  font-size: var(--text-2xl);
+}
+
+.beat p {
+  max-width: 34rem;
+}
+
+.word {
+  display: inline-block;
+  white-space: pre;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+/* a frame of the scene beside each chapter; above it on phones */
+.scene {
+  width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+@media (min-width: 821px) {
+  .beat:has(.scene) {
+    width: auto;
+    grid-template: 1fr auto auto 1fr / minmax(0, 1fr) minmax(0, 1.25fr);
+    column-gap: clamp(2rem, 5vw, 5rem);
+  }
+
+  .beat h2 {
+    align-self: end;
+  }
+
+  .scene {
+    grid-area: 1 / 2 / -1;
+  }
+}
+
+@media (max-width: 820px) {
+  .scene {
+    order: -1;
+  }
+}
+
+/* ---------- the day, pinned to the screen ---------- */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .voyage:not([data-still]) {
+    height: 640vh;
+
+    .stage {
+      position: sticky;
+      isolation: isolate;
+      background: #3b2363;
+      top: 0;
+      height: 100vh;
+      height: 100lvh;
+      overflow: hidden;
+    }
+
+    /* keeps the menu readable against a bright sky */
+    .stage::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      inset: 0 0 auto;
+      height: 10rem;
+      background: linear-gradient(#38527f 30%, #fff);
+      mix-blend-mode: multiply;
+    }
+
+    .still,
+    .still img {
+      height: 100%;
+    }
+
+    .still::after,
+    .scene {
+      display: none;
+    }
+
+    .canvas {
+      display: block;
+      position: absolute;
+      z-index: -2;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s linear;
+    }
+
+    &[data-live] .canvas {
+      opacity: 1;
+    }
+
+    .beats {
+      position: absolute;
+      inset: 0;
+      height: 100vh;
+      height: 100svh;
+      padding: 0;
+    }
+
+    .beat {
+      position: absolute;
+      grid-template: none;
+      inset-inline-start: var(--gutter);
+      bottom: clamp(3.5rem, 13vh, 9rem);
+      width: min(40rem, 47vw);
+      min-height: 0;
+      margin: 0;
+      padding: 0;
+      pointer-events: none;
+    }
+
+    .beat :is(h1, h2) {
+      font-size: var(--text-2xl);
+    }
+
+    .beat::before {
+      display: block;
+      inset-block: -22rem -12rem;
+      inset-inline: calc(-1 * var(--gutter)) -20rem;
+      background: radial-gradient(ellipse 86% 78% at var(--from, 14%) 62%, var(--shade, #7d3f7a) 42%, #fff);
+      mask-image: linear-gradient(transparent, #000 14rem);
+      opacity: 0;
+      transition: opacity 0.7s linear;
+    }
+
+    .beat:dir(rtl) {
+      --from: 86%;
+    }
+
+    .beat[data-beat='morning'],
+    .beat[data-beat='noon'] {
+      --shade: #17699a;
+    }
+
+    .beat[data-beat='afternoon'] {
+      --shade: #965850;
+    }
+
+    .beat[data-beat='night'],
+    .beat[data-beat='finale'] {
+      --shade: #3a2a55;
+    }
+
+    .word,
+    .beat p,
+    .beat a {
+      opacity: 0;
+      transform: translateY(0.6em);
+      transition:
+        opacity 0.28s linear,
+        transform 0.4s var(--ease),
+        background-color 0.2s;
+    }
+
+    .beat[data-on] {
+      pointer-events: auto;
+    }
+
+    .beat[data-on]::before {
+      opacity: 1;
+    }
+
+    .beat[data-on] :is(.word, p, a) {
+      opacity: 1;
+      transform: none;
+      transition-duration: 0.6s, 0.9s, 0.2s;
+      transition-delay: calc(var(--w, 5) * 45ms), calc(var(--w, 5) * 45ms), 0s;
+    }
+
+    /* the last picture has the phoenix in the middle, so its words go under it */
+    .finale {
+      inset-inline: 0;
+      width: auto;
+      bottom: clamp(2.5rem, 8vh, 6rem);
+      justify-items: center;
+      text-align: center;
+    }
+
+    .finale::before {
+      inset: -8rem 0;
+      background: linear-gradient(#fff, var(--shade) 55%);
+    }
+
+    .finale .actions {
+      justify-content: center;
+    }
+
+    /* ---------- the hours of the day ---------- */
+    .hours {
+      position: absolute;
+      inset-inline-end: calc(var(--gutter) - 0.75rem);
+      top: 50%;
+      transform: translateY(-50%);
+      display: grid;
+    }
+
+    .hours button {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 0.75rem;
+      width: 100%;
+      min-height: 2.75rem;
+      padding-inline: 0.75rem;
+      font-size: var(--text-sm);
+      font-weight: 500;
+    }
+
+    /* only the present hour is written out; the others show when the pointer or the focus is there */
+    .hours span {
+      padding: 0.125rem 0.625rem;
+      border-radius: 4px;
+      background: rgb(14 20 52 / 0.8);
+      opacity: 0;
+      transition: opacity 0.25s linear;
+    }
+
+    .hours:is(:hover, :focus-within) span,
+    .hours [aria-current] span {
+      opacity: 1;
+    }
+
+    .hours button::after {
+      content: '';
+      width: 0.625rem;
+      height: 0.625rem;
+      border-radius: 50%;
+      border: 2px solid #fff;
+      box-shadow: 0 0 0 2px rgb(14 20 52 / 0.45);
+      transition:
+        background-color 0.3s,
+        border-color 0.3s,
+        transform 0.5s var(--ease);
+    }
+
+    .hours [aria-current]::after {
+      background: var(--gold);
+      border-color: var(--gold);
+      transform: scale(1.5);
+    }
+
+    .hint {
+      display: block;
+      position: absolute;
+      inset-inline: 0;
+      bottom: 1.5rem;
+      text-align: center;
+      font-size: var(--text-sm);
+      transition: opacity 0.3s linear;
+      text-shadow: 0 1px 10px rgb(6 20 50 / 0.65);
+    }
+
+    &[data-started] .hint {
+      opacity: 0;
+    }
+
+    /* phones and tall windows: the picture above, the words below */
+    @media (max-width: 820px), (max-aspect-ratio: 17/20) {
+      height: 600vh;
+
+      .beat,
+      .finale {
+        inset-inline: var(--gutter);
+        width: auto;
+        bottom: 3.75rem;
+        gap: 0.875rem;
+      }
+
+      .beat::before,
+      .finale::before {
+        inset: -9rem calc(-1 * var(--gutter)) -12rem;
+        background: linear-gradient(#fff, var(--shade, #8a4a86) 42%);
+      }
+
+      .hours {
+        inset-inline: var(--gutter);
+        inset-block: calc(100svh - 2.75rem) auto;
+        transform: none;
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
+        gap: 0.375rem;
+      }
+
+      .hours button {
+        padding: 0;
+      }
+
+      .hours span {
+        position: absolute;
+        clip-path: inset(50%);
+      }
+
+      .hours button::after {
+        width: 100%;
+        height: 3px;
+        border: 0;
+        border-radius: 2px;
+        background: rgb(255 255 255 / 0.4);
+      }
+
+      .hours [aria-current]::after {
+        background: var(--gold);
+        transform: none;
+      }
+
+      .hint {
+        display: none;
+      }
+    }
+  }
+}
