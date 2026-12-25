@@ -2389,7 +2389,7 @@ components:
       properties:
         startDate: { type: string, format: date }
         endDate: { type: string, format: date }
-        price: { $ref: '#/components/schemas/Money' }
+        price: { $ref: '#/components/schemas/Money', description: 'Above 0.' }
         label: { type: [string, 'null'], maxLength: 60 }
     PriceRuleCreate:
       allOf:

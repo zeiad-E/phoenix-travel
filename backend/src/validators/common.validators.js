@@ -50,11 +50,15 @@ export const PageQuery = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+// zod runs a rule on the whole object even when one of its dates failed its own check, so a bad
+// date passes here: it is already reported.
+export const withinMaxNights = (start, end) => !isDateOnly(start) || !isDateOnly(end) || nightsBetween(start, end) <= MAX_NIGHTS;
+
 // ?from&to: nights of [from, to), for calendars.
 export const NightsQuery = z
   .object({ from: dateOnlySchema, to: dateOnlySchema })
   .refine((range) => range.from < range.to, { message: 'must be after from', path: ['to'] })
-  .refine((range) => nightsBetween(range.from, range.to) <= MAX_NIGHTS, { message: `must be at most ${MAX_NIGHTS} nights after from`, path: ['to'] });
+  .refine((range) => withinMaxNights(range.from, range.to), { message: `must be at most ${MAX_NIGHTS} nights after from`, path: ['to'] });
 
 // ?archived=true in a query string.
 export const booleanQuery = z.enum(['true', 'false']).transform((value) => value === 'true');

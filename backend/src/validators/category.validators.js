@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { MAX_NIGHTS } from '../config/constants.js';
-import { nightsBetween } from '../utils/dates.js';
-import { idSchema, moneySchema, optionalText, requiredText, seoSchema, slugSchema, PageQuery, dateOnlySchema } from './common.validators.js';
+import { idSchema, moneySchema, optionalText, requiredText, seoSchema, slugSchema, PageQuery, dateOnlySchema, withinMaxNights } from './common.validators.js';
 
 export const BOOKING_MODES = ['STOCK', 'UNIT', 'ROUTE', 'ACTIVITY', 'INQUIRY'];
 export const DEPOSIT_TYPES = ['NONE', 'FIXED', 'PERCENT'];
@@ -49,4 +48,4 @@ export const CategoryPageQuery = PageQuery.extend({
   })
   .refine((query) => Boolean(query.from) === Boolean(query.to), { message: 'send both from and to', path: ['to'] })
   .refine((query) => !query.from || query.from < query.to, { message: 'must be after from', path: ['to'] })
-  .refine((query) => !query.from || nightsBetween(query.from, query.to) <= MAX_NIGHTS, { message: `must be at most ${MAX_NIGHTS} nights after from`, path: ['to'] });
+  .refine((query) => withinMaxNights(query.from, query.to), { message: `must be at most ${MAX_NIGHTS} nights after from`, path: ['to'] });

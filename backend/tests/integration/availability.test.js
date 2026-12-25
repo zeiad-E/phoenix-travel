@@ -92,6 +92,7 @@ describe('GET /items/:slug/availability', () => {
     expect(await status('flat/availability?from=2027-01-01&to=2027-05-02')).toBe(400); // 121 nights
     expect(await status('flat/availability?from=2027-01-01&to=2027-05-01')).toBe(200);
     expect(await status('flat/availability?from=0000-01-01&to=0000-01-02')).toBe(400);
+    expect(await status('flat/availability?from=2027-02-30&to=2027-03-02')).toBe(400);
     expect(await status('fl%00at/availability?from=2027-08-08&to=2027-08-09')).toBe(400);
     expect(await status('hidden/availability?from=2027-08-08&to=2027-08-09')).toBe(404);
   });

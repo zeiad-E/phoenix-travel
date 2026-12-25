@@ -134,10 +134,12 @@ describe('POST /bookings', () => {
     expect(await paths({ customerPhone: '01001234567' })).toEqual(['body.customerPhone']);
     expect(await paths({ customerName: 'M', customerEmail: 'nope' })).toEqual(['body.customerName', 'body.customerEmail']);
     expect(await paths({ notes: 'x'.repeat(1001) })).toEqual(['body.notes']);
-    expect(await paths({ notes: 'a\0b' })).toEqual(['body']);
+    expect(await paths({ notes: 'a\0b' })).toEqual(['body.notes']);
     expect(await paths({ nationality: 'XX' })).toEqual(['body.nationality']);
     expect(await paths({ endDate: '2027-08-08' })).toEqual(['body.endDate']);
     expect(await paths({ endDate: null })).toEqual(['body.endDate']);
+    expect(await paths({ startDate: '2027-02-30', endDate: '2027-03-02' })).toEqual(['body.startDate']);
+    expect(await paths({ endDate: '2028-08-08' })).toEqual(['body.endDate']);
     expect(await paths({ startDate: '2024-08-08', endDate: '2024-08-10' })).toEqual(['body.startDate']);
     expect(error(await book(stay({ paymentMethod: 'PAYMOB' })))).toEqual([422, 'PAYMENT_METHOD_DISABLED']);
     expect(await prisma.booking.count()).toBe(0);

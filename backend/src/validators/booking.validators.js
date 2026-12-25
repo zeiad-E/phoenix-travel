@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { MAX_NIGHTS } from '../config/constants.js';
-import { nightsBetween } from '../utils/dates.js';
-import { NightsQuery, PageQuery, countrySchema, dateOnlySchema, idSchema, timeSchema } from './common.validators.js';
+import { NightsQuery, PageQuery, countrySchema, dateOnlySchema, idSchema, timeSchema, withinMaxNights } from './common.validators.js';
 import { phoneSchema } from './settings.validators.js';
 
 export const BOOKING_STATUSES = ['PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'NO_SHOW', 'EXPIRED'];
@@ -38,7 +37,7 @@ const withStay = (shape) =>
   z
     .object(shape)
     .refine((body) => !body.endDate || body.startDate < body.endDate, { message: 'must be after startDate', path: ['endDate'] })
-    .refine((body) => !body.endDate || nightsBetween(body.startDate, body.endDate) <= MAX_NIGHTS, {
+    .refine((body) => withinMaxNights(body.startDate, body.endDate), {
       message: `must be at most ${MAX_NIGHTS} nights after startDate`,
       path: ['endDate'],
     });

@@ -2,9 +2,13 @@ import { badRequest } from '../utils/httpError.js';
 
 const PARTS = ['params', 'query', 'body'];
 
-// PostgreSQL cannot store the NUL character: without this check it would end in a 500.
-const hasNul = (value) =>
-  typeof value === 'string' ? value.includes('\0') : value !== null && typeof value === 'object' && Object.values(value).some(hasNul);
+// The fields that hold a NUL character. PostgreSQL cannot store it: without this check it would
+// end in a 500.
+function nulPaths(value, path) {
+  if (typeof value === 'string') return value.includes('\0') ? [path] : [];
+  if (value === null || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([key, inner]) => nulPaths(inner, `${path}.${key}`));
+}
 
 // Checks the request against zod schemas, e.g. validate({ params: IdParam, body: CreateItem }).
 // Parsed values (coerced, defaults applied, unknown keys dropped) go on req.valid.params,
@@ -18,13 +22,10 @@ export function validate(schemas) {
     for (const part of PARTS) {
       const schema = schemas[part];
       if (!schema) continue;
-      if (hasNul(req[part])) {
-        details.push({ path: part, message: 'contains a character that cannot be saved' });
-        continue;
-      }
       const result = schema.safeParse(req[part] ?? {});
       if (result.success) {
         valid[part] = result.data;
+        for (const path of nulPaths(result.data, part)) details.push({ path, message: 'contains a character that cannot be saved' });
       } else {
         for (const issue of result.error.issues) {
           details.push({ path: [part, ...issue.path].join('.'), message: issue.message });

@@ -169,6 +169,12 @@ describe('GET /admin/calendar', () => {
     expect((await admin.get(`/api/v1/admin/calendar?from=2027-08-07&to=2027-08-12&categoryId=${none.id}`)).body.data).toEqual([]);
   });
 
+  it('refuses impossible and too long ranges', async () => {
+    for (const range of ['from=2027-02-30&to=2027-03-02', 'from=2027-01-01&to=2028-01-01']) {
+      expect(error(await admin.get(`/api/v1/admin/calendar?${range}`))).toEqual([400, 'VALIDATION_FAILED']);
+    }
+  });
+
   it('needs sign-in', async () => {
     expect((await request(app).get('/api/v1/admin/calendar?from=2027-08-07&to=2027-08-12')).status).toBe(401);
   });

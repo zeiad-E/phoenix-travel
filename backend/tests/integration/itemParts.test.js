@@ -147,6 +147,10 @@ describe('time slots', () => {
 describe('price rules', () => {
   const august = { startDate: '2027-08-01', endDate: '2027-09-01', price: 1100, label: 'August' };
 
+  it('a period price is never 0', async () => {
+    expect((await admin.post(items(apartment, 'price-rules'), { ...august, price: 0 })).status).toBe(400);
+  });
+
   it('adds a period price and lists rules by date', async () => {
     const created = await admin.post(items(apartment, 'price-rules'), august);
     expect(created.status).toBe(201);
