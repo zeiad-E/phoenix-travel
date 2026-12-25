@@ -1,0 +1,196 @@
+.where {
+  position: relative;
+  color: var(--paper); /* the torn edge takes this colour */
+  background: var(--paper);
+  padding-block: clamp(3rem, 6vw, 5rem) calc(var(--section) + 2rem);
+}
+
+.where > div {
+  color: var(--ink);
+}
+
+.top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+  align-items: center;
+  gap: clamp(2rem, 5vw, 5rem);
+}
+
+.words {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.where h2 {
+  font-size: var(--text-xl);
+}
+
+.words p {
+  color: var(--ink-soft);
+}
+
+.words dl {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.words dt {
+  font-weight: 600;
+}
+
+.words dd {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+/* ---------- the map ---------- */
+.map {
+  width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+.sea {
+  fill: #c9ecef;
+}
+
+.waves {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.land {
+  fill: #f3e2bd;
+}
+
+.shore {
+  fill: none;
+  stroke: var(--turquoise);
+  stroke-width: 5;
+}
+
+.nile {
+  fill: none;
+  stroke: var(--turquoise);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+
+.road {
+  fill: none;
+  stroke: var(--crimson);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+.map text {
+  font: 600 21px var(--font-body);
+  fill: var(--ink);
+  text-anchor: middle;
+  direction: ltr;
+}
+
+.map .seaName {
+  font-weight: 400;
+  fill: #1c6b78;
+}
+
+.city circle {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 4;
+}
+
+.home path {
+  fill: var(--crimson);
+}
+
+.home circle {
+  fill: var(--gold);
+}
+
+.map .home text {
+  font: 400 32px var(--font-display);
+  fill: var(--crimson);
+  text-anchor: end;
+}
+
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  /* the road is drawn from Cairo to the sea, then the pin drops */
+  .road {
+    stroke-dashoffset: 1;
+    transition: stroke-dashoffset 2.1s cubic-bezier(0.6, 0, 0.2, 1) 0.35s;
+  }
+
+  .home path,
+  .home circle {
+    opacity: 0;
+    transform: translateY(-46px);
+    transition:
+      transform 0.6s var(--ease) 2.2s,
+      opacity 0.2s linear 2.2s;
+  }
+
+  .map[data-seen] .road {
+    stroke-dashoffset: 0;
+  }
+
+  .map[data-seen] .home :is(path, circle) {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- the three steps, in order ---------- */
+.where .stepsTitle {
+  margin-block: var(--section) clamp(1.5rem, 3vw, 2.5rem);
+}
+
+.steps {
+  counter-reset: step;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(1.5rem, 4vw, 4rem);
+}
+
+.steps li {
+  counter-increment: step;
+  display: grid;
+  grid-template: auto 1fr / auto 1fr;
+  column-gap: 1.125rem;
+}
+
+.steps li::before {
+  content: counter(step);
+  grid-row: span 2;
+  font: 400 clamp(3.5rem, 6vw, 5.25rem) / 0.86 var(--font-bree), serif;
+  color: var(--flame);
+}
+
+.steps h3 {
+  font-size: var(--text-lg);
+}
+
+.steps p {
+  margin-block-start: 0.5rem;
+  color: var(--ink-soft);
+}
+
+@media (max-width: 900px) {
+  .top,
+  .steps {
+    grid-template-columns: 1fr;
+  }
+
+  .map text {
+    font-size: 30px;
+  }
+
+  .map .home text {
+    font-size: 34px;
+  }
+}

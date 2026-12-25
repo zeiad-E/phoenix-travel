@@ -1,0 +1,102 @@
+.calendar[aria-busy] .days {
+  opacity: 0.45;
+}
+
+.top {
+  display: grid;
+  grid-template-columns: 2.75rem 1fr 2.75rem;
+  align-items: center;
+  text-align: center;
+  font-weight: 700;
+}
+
+.top button {
+  display: grid;
+  place-items: center;
+  height: 2.75rem;
+  border-radius: 50%;
+}
+
+.top button:hover:enabled {
+  background: var(--foam);
+}
+
+.top button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.top svg:dir(rtl) {
+  rotate: 180deg;
+}
+
+.top .back {
+  rotate: 180deg;
+}
+
+.top .back:dir(rtl) {
+  rotate: 0deg;
+}
+
+.week,
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.week {
+  padding-block: 0.375rem;
+  text-align: center;
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+
+.days {
+  row-gap: 0.1875rem;
+  transition: opacity 0.2s;
+}
+
+.days button {
+  height: 2.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border-radius: 6px;
+}
+
+.days button:hover {
+  background: color-mix(in srgb, var(--turquoise) 30%, var(--paper));
+}
+
+.days button[data-between] {
+  background: color-mix(in srgb, var(--turquoise) 28%, var(--paper));
+  border-radius: 0;
+}
+
+.days button[aria-disabled] {
+  font-weight: 400;
+  color: #6b708a;
+  background: none;
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+
+.days button[aria-pressed='true'] {
+  color: #fff;
+  background: var(--sea-deep);
+  text-decoration: none;
+}
+
+.days button[data-edge='start'] {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.days button[data-edge='end'] {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.days button:focus-visible {
+  position: relative;
+  z-index: 1;
+}

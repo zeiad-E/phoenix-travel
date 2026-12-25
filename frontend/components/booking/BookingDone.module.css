@@ -1,0 +1,28 @@
+.done {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  max-width: 40rem;
+}
+
+.done h2 {
+  margin-block-end: 0.75rem;
+  font-size: var(--text-xl);
+}
+
+.number {
+  font: 400 var(--text-xl) / 1.1 var(--font-bree), serif;
+  color: var(--crimson);
+  user-select: all;
+}
+
+.item {
+  font-weight: 700;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-block-start: 1.25rem;
+}

@@ -1,0 +1,19 @@
+.reviews {
+  position: relative;
+  color: var(--paper); /* the torn edge takes this colour */
+  background: var(--paper);
+  padding-block: clamp(2rem, 4vw, 3.5rem) calc(var(--section) + 2rem);
+}
+
+.reviews > div {
+  color: var(--ink);
+}
+
+.reviews h2 {
+  margin-block-end: 1rem;
+  font-size: var(--text-xl);
+}
+
+.reviews :global(.button) {
+  margin-block-start: 2.5rem;
+}

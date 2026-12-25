@@ -1,0 +1,179 @@
+.services {
+  position: relative;
+  color: var(--paper); /* the torn edge takes this colour */
+  background: var(--paper);
+  padding-block: clamp(3rem, 6vw, 5rem) var(--section);
+}
+
+.services > div {
+  color: var(--ink);
+}
+
+.head {
+  display: grid;
+  gap: 1rem;
+  max-width: 46rem;
+  margin-block-end: clamp(2rem, 5vw, 4rem);
+}
+
+.head h2 {
+  font-size: var(--text-xl);
+}
+
+.head p {
+  max-width: 38rem;
+  color: var(--ink-soft);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: clamp(2rem, 5vw, 5rem);
+}
+
+.row {
+  border-block-start: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  scroll-margin-block-start: 34vh;
+}
+
+.row:last-child {
+  border-block-end: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+}
+
+.row a {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 0.5rem 1.5rem;
+  padding-block: 1.75rem;
+  text-decoration: none;
+}
+
+.small {
+  display: none;
+}
+
+.row :is(h2, h3) {
+  font-size: clamp(1.75rem, 1.3rem + 1.7vw, 2.75rem);
+  transition: color 0.25s;
+}
+
+:lang(ar) .row :is(h2, h3) {
+  font: 400 clamp(2rem, 1.5rem + 1.8vw, 3rem) / 1.3 var(--font-display);
+}
+
+.price {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.summary {
+  grid-column: 1 / -1;
+  max-width: 30rem;
+  color: var(--ink-soft);
+}
+
+.ask {
+  grid-column: 1 / -1;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  color: var(--crimson);
+}
+
+.ask svg {
+  transition: transform 0.4s var(--ease);
+}
+
+.ask svg:dir(rtl) {
+  rotate: 180deg;
+}
+
+.row a:hover .ask svg {
+  transform: translateX(0.375rem);
+}
+
+/* ---------- the painted photo ---------- */
+.easel {
+  position: relative;
+}
+
+.frame {
+  position: sticky;
+  top: calc(50vh - min(19vw, 15rem));
+  aspect-ratio: 1000 / 760;
+}
+
+.painting,
+.small {
+  mask: url('/brand/brush.svg') center / 100% 100% no-repeat;
+}
+
+.painting {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.35s linear 0.1s;
+}
+
+/* the stroke is painted from the side the text starts on */
+.painting > * {
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 0s 0.45s;
+}
+
+.painting:dir(rtl) > * {
+  clip-path: inset(0 0 0 100%);
+}
+
+.painting[data-active] {
+  z-index: 1;
+  opacity: 1;
+  transition: opacity 0.1s linear;
+}
+
+.painting[data-active] > * {
+  clip-path: inset(0);
+  transition: clip-path 0.75s var(--ease);
+}
+
+.painting :is(img, svg),
+.small :is(img, svg) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (min-width: 901px) {
+  .row[data-active] :is(h2, h3) {
+    color: var(--crimson);
+  }
+}
+
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .easel {
+    display: none;
+  }
+
+  .row {
+    border: 0 !important;
+    scroll-margin-block-start: calc(var(--header) + 1rem);
+  }
+
+  .row a {
+    padding-block: 0 2.75rem;
+  }
+
+  .small {
+    display: block;
+    grid-column: 1 / -1;
+    aspect-ratio: 1000 / 720;
+    margin-inline: -0.5rem;
+  }
+}

@@ -90,7 +90,22 @@ backend/src/
 └── utils/          dates, money, translated text, slugs, errors, logger
 ```
 
-The frontend service is added in a later phase.
+## Running the site
+
+With the API running, from `frontend/`:
+
+```bash
+npm ci
+npm run dev      # http://localhost:3000, opens /en or /ar
+npm run lint
+npm run build    # works without the API; then `npm start`
+```
+
+The browser only talks to the site, which passes `/api` and `/uploads` on to `API_INTERNAL_URL` (default `http://localhost:4000`). Set `FRONTEND_ORIGIN` to the public address, because the sitemap and the link previews use it. The site counts as a proxy, so the API needs `TRUST_PROXY_HOPS=1` (one more for each server in front of the site); otherwise all visitors share one rate limit.
+
+Changes made in the dashboard appear on the public pages within five minutes.
+
+The frontend's Docker service is added in a later phase.
 
 ## Documentation
 

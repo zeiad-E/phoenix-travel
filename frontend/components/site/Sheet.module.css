@@ -1,0 +1,20 @@
+.sheet {
+  position: relative;
+  color: var(--paper); /* the torn edge takes this colour */
+  background: var(--paper);
+  padding-block: clamp(1.5rem, 3vw, 2.5rem) calc(var(--section) + 2rem);
+}
+
+.sheet[data-tone='foam'] {
+  color: var(--foam);
+  background: var(--foam);
+}
+
+.sheet > div {
+  color: var(--ink);
+}
+
+/* gold cannot be seen on paper */
+.sheet :focus-visible {
+  outline-color: var(--sea);
+}
