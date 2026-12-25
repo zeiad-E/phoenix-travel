@@ -8,9 +8,9 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
+    "dev": "node --env-file-if-exists=../.env node_modules/next/dist/bin/next dev",
+    "build": "node --env-file-if-exists=../.env node_modules/next/dist/bin/next build",
+    "start": "node --env-file-if-exists=../.env node_modules/next/dist/bin/next start",
     "lint": "eslint"
   },
   "dependencies": {

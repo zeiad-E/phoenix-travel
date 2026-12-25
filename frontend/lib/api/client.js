@@ -8,13 +8,17 @@ export class ApiError extends Error {
   }
 }
 
-/** Calls the API from the browser, on this same site. Throws an ApiError, also when there is no connection. */
-export async function api(path, { body, signal } = {}) {
+/**
+ * Calls the API from the browser, on this same site: a GET, or a POST when there is a body.
+ * Throws an ApiError, also when there is no connection.
+ */
+export async function api(path, { body, method = body ? 'POST' : 'GET', signal } = {}) {
   let res;
   try {
     res = await fetch(`/api/v1${path}`, {
       signal,
-      ...(body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+      method,
+      ...(body && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
     });
   } catch (error) {
     if (error.name === 'AbortError') throw error;

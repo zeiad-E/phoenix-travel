@@ -103,6 +103,12 @@ npm run build    # works without the API; then `npm start`
 
 The browser only talks to the site, which passes `/api` and `/uploads` on to `API_INTERNAL_URL` (default `http://localhost:4000`). Set `FRONTEND_ORIGIN` to the public address, because the sitemap and the link previews use it. The site counts as a proxy, so the API needs `TRUST_PROXY_HOPS=1` (one more for each server in front of the site); otherwise all visitors share one rate limit.
 
+### The dashboard
+
+The dashboard is at `/ar/<ADMIN_PATH>` and `/en/<ADMIN_PATH>`; `/<ADMIN_PATH>` opens the language used last. `ADMIN_PATH` is in `.env`: choose a value nobody can guess, and restart the site after changing it. `/ar/admin` and `/en/admin` answer 404. Sign in with an account made by `npm run admin:create`; more accounts can be added inside the dashboard.
+
+Its words are in `frontend/i18n/admin/`, one file for each language with the same keys.
+
 Changes made in the dashboard appear on the public pages within five minutes.
 
 The frontend's Docker service is added in a later phase.
