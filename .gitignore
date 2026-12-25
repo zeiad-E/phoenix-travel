@@ -16,6 +16,12 @@ coverage/
 # Uploaded media (served from the backend volume, never committed)
 backend/uploads/
 
+# Generated Prisma client (rebuilt by npm install / npm run db:generate)
+backend/src/generated/
+
+# Database backups (contain customer data)
+*.dump
+
 # Logs
 *.log
 npm-debug.log*
