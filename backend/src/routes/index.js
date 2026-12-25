@@ -1,0 +1,50 @@
+import { Router } from 'express';
+import { API_PREFIX } from '../config/constants.js';
+import { requireAdmin } from '../middlewares/requireAdmin.js';
+import { healthRoutes } from './public/health.routes.js';
+
+// Every route module of the API, by the path it is mounted at. To add a resource, write
+// routes/{public,admin}/x.routes.js (a function returning a Router) and add one line below.
+//
+// Each entry is a factory, so every app instance (each test, for example) gets fresh
+// routers with their own rate-limit counters.
+
+// Open to everyone, under /api/v1.
+const PUBLIC_MODULES = [
+  ['/health', healthRoutes],
+];
+
+// The dashboard, under /api/v1/admin. Every module here sits behind requireAdmin, which runs
+// before any of them, so an unknown /admin path also answers 401 to a visitor and reveals
+// nothing. (P3 adds the login/refresh/logout routes, which must stay reachable without a
+// token, in front of the guard.)
+const ADMIN_MODULES = [];
+
+export function createApiRouter() {
+  const router = Router();
+  for (const [path, routes] of PUBLIC_MODULES) router.use(path, routes());
+
+  const admin = Router();
+  admin.use(requireAdmin());
+  for (const [path, routes] of ADMIN_MODULES) admin.use(path, routes());
+  router.use('/admin', admin);
+
+  return router;
+}
+
+// Every METHOD + full path the API serves, e.g. { method: 'GET', path: '/api/v1/health' }.
+// The OpenAPI coverage test uses it to prove every route is documented.
+export function listRoutes() {
+  const modules = [...PUBLIC_MODULES, ...ADMIN_MODULES.map(([path, routes]) => [`/admin${path}`, routes])];
+  return modules.flatMap(([base, routes]) =>
+    routes()
+      .stack.filter((layer) => layer.route)
+      .flatMap((layer) => {
+        const sub = layer.route.path === '/' ? '' : layer.route.path;
+        return Object.keys(layer.route.methods).map((method) => ({
+          method: method.toUpperCase(),
+          path: `${API_PREFIX}${base}${sub}`,
+        }));
+      }),
+  );
+}

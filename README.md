@@ -55,9 +55,45 @@ Website for **Phoenix Travel (فونكس ترافل)**, a tourism company in Mar
 
 See [database/README.md](database/README.md) for migrations, snapshots, restores and backups.
 
-The backend and frontend services are added in later phases. This README is updated as they land.
+## Running the API
+
+**Locally** (database in Docker, API with Node), from `backend/`:
+
+```bash
+npm run dev      # restarts on file changes; http://localhost:4000
+npm test         # unit + integration tests (uses the phoenix_test database)
+```
+
+**In Docker** (database and API together):
+
+```bash
+docker compose up -d --build backend
+```
+
+The container applies pending migrations at start. Either way, check it with `http://localhost:4000/api/v1/health` and browse the API reference at `http://localhost:4000/api/docs`.
+
+### Backend structure
+
+```
+backend/src/
+├── server.js       starts HTTP, timeouts, graceful shutdown
+├── app.js          builds the Express app: security, parsing, routes, errors
+├── config/         env.js (validated environment), constants.js
+├── db/             prisma.js (shared connection pool), seed/
+├── routes/         URL + method → controller (public/, admin/, index.js)
+├── controllers/    read the request, call one service, render a view
+├── services/       business rules; throw HttpError
+├── models/         the only files that query the database
+├── views/          shape the JSON response (localize, hide private fields)
+├── validators/     zod schemas for request input (from P3)
+├── middlewares/    request id, rate limit, language, validation, errors
+└── utils/          dates, money, translated text, slugs, errors, logger
+```
+
+The frontend service is added in a later phase.
 
 ## Documentation
 
 - [Requirements](docs/REQUIREMENTS.md): what the site must do
 - [Implementation plan](docs/IMPLEMENTATION_PLAN.md): phases, data model and decisions
+- [API guide](docs/API.md): languages, auth, errors, pagination, limits

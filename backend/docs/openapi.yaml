@@ -1,0 +1,149 @@
+openapi: 3.1.0
+info:
+  title: Phoenix Travel API
+  version: 0.2.0
+  description: |
+    REST API for the Phoenix Travel website (Marsa Matrouh, Egypt) and its dashboard.
+
+    - JSON only. Every error has the shape `{ "error": { "code", "message", "details?" } }`.
+    - Public responses are localized: `?lang=ar|en`, else the `Accept-Language` header, else English.
+    - Dashboard routes (`/admin/...`) need a signed-in admin (see the `adminCookie` and `adminBearer` schemes).
+    - Every IP gets 300 requests per 5 minutes across the API; some routes add stricter limits.
+
+    The human guide is `docs/API.md` in the repository.
+servers:
+  - url: /api/v1
+    description: This server
+
+tags:
+  - name: System
+    description: Health and service status
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Health check
+      description: 200 when the API and its database are up, 503 when the database cannot be reached. Never cached.
+      operationId: getHealth
+      responses:
+        '200':
+          description: Everything is up.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+              example: { status: ok, db: ok }
+        '503':
+          description: The database is not reachable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+              example: { status: error, db: down }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+components:
+  securitySchemes:
+    adminCookie:
+      type: apiKey
+      in: cookie
+      name: px_at
+      description: The dashboard's access token (a JWT, 15 minutes), set by `POST /admin/auth/login` and `POST /admin/auth/refresh`.
+    adminBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: The same access token, sent as `Authorization Bearer <token>` (for API clients and this page).
+
+  parameters:
+    Lang:
+      name: lang
+      in: query
+      required: false
+      description: Language of the localized text in the response. Falls back to `Accept-Language`, then `en`.
+      schema: { type: string, enum: [en, ar] }
+    Page:
+      name: page
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: pageSize
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+  schemas:
+    Health:
+      type: object
+      required: [status, db]
+      properties:
+        status: { type: string, enum: [ok, error] }
+        db: { type: string, enum: [ok, down] }
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, description: Stable SNAKE_CASE code to switch on., example: NOT_FOUND }
+            message: { type: string, description: Human-readable explanation (English). }
+            details: { description: 'Extra data, e.g. the field problems of VALIDATION_FAILED.' }
+            requestId: { type: string, description: Only on 500 errors; quote it when reporting a problem. }
+
+    ValidationError:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+      example:
+        error:
+          code: VALIDATION_FAILED
+          message: Some fields are invalid.
+          details:
+            - { path: body.name, message: is required }
+
+    LocalizedText:
+      type: object
+      description: Text in each supported language. Public responses return the resolved string instead.
+      properties:
+        en: { type: string }
+        ar: { type: string }
+      example: { en: Desert safari, ar: سفاري الصحراء }
+
+    PageMeta:
+      type: object
+      required: [page, pageSize, total]
+      properties:
+        page: { type: integer, example: 1 }
+        pageSize: { type: integer, example: 20 }
+        total: { type: integer, example: 42 }
+
+  responses:
+    BadRequest:
+      description: The request is invalid (`VALIDATION_FAILED`, `INVALID_JSON`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ValidationError' }
+    Unauthorized:
+      description: Not signed in, or the access token expired (`UNAUTHENTICATED`). Call `POST /admin/auth/refresh` and retry.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: The resource or route does not exist (`NOT_FOUND`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooManyRequests:
+      description: Rate limit reached (`TOO_MANY_REQUESTS`). The `Retry-After` header says how many seconds to wait.
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ServerError:
+      description: Unexpected error (`INTERNAL_ERROR`), with a `requestId` to quote.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
