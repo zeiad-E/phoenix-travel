@@ -4,9 +4,10 @@ import * as priceRuleModel from '../models/priceRule.model.js';
 import * as slotModel from '../models/timeSlot.model.js';
 import * as routeModel from '../models/vehicleRoute.model.js';
 import { transaction } from '../models/transaction.js';
-import { parseDateOnly } from '../utils/dates.js';
+import { parseDateOnly, toDateOnly } from '../utils/dates.js';
 import { conflict, notFound, unprocessable } from '../utils/httpError.js';
 import { NIGHTLY_MODES } from '../validators/itemDetails.validators.js';
+import { getBlockableQuantity } from './availability.service.js';
 import { invalid } from './catalog.helpers.js';
 
 // The parts of an item that depend on its booking mode: a vehicle's routes, an activity's time
@@ -167,6 +168,14 @@ function checkQuantity(quantity, stockQuantity) {
   }
 }
 
+// Blocking units that guests already booked would leave two parties with one room.
+async function checkFree(item, { startDate, endDate, quantity }, opts) {
+  const available = await getBlockableQuantity(item, { from: toDateOnly(startDate), to: toDateOnly(endDate) }, opts);
+  if (quantity > available) {
+    throw conflict('BLOCK_OVER_BOOKINGS', `Only ${available} unit(s) are free on these dates. Move or cancel the bookings first.`, { available });
+  }
+}
+
 export async function listBlocks(itemId) {
   await itemFor(itemId, 'blocks');
   return blockModel.listForItem(itemId);
@@ -176,7 +185,10 @@ export async function createBlock(itemId, body) {
   const data = { quantity: 1, ...withDates(body), itemId };
   checkRange(data.startDate, data.endDate);
   checkQuantity(data.quantity, item.stockQuantity);
-  return blockModel.create(data);
+  return withItemLocked(itemId, async (tx) => {
+    await checkFree(item, data, { tx });
+    return blockModel.create(data, tx);
+  });
 }
 export async function updateBlock(id, body) {
   const { item, ...block } = await findBlock(id);
@@ -184,7 +196,11 @@ export async function updateBlock(id, body) {
   const final = { ...block, ...changes };
   checkRange(final.startDate, final.endDate);
   checkQuantity(final.quantity, item.stockQuantity);
-  return blockModel.update(id, changes);
+  const takesMore = final.quantity > block.quantity || final.startDate < block.startDate || final.endDate > block.endDate;
+  return withItemLocked(block.itemId, async (tx) => {
+    if (takesMore) await checkFree({ ...item, id: block.itemId }, final, { tx, exceptBlockId: id });
+    return blockModel.update(id, changes, tx);
+  });
 }
 export async function removeBlock(id) {
   await findBlock(id);

@@ -16,6 +16,11 @@ const cairoFormatter = new Intl.DateTimeFormat('en-CA', {
 // Today's date in Marsa Matrouh. Never use the server's or the database's own "today".
 export const cairoToday = (now = new Date()) => cairoFormatter.format(now);
 
+const cairoClock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+// The time in Marsa Matrouh, 'HH:MM'.
+export const cairoTime = (now = new Date()) => cairoClock.format(now);
+
 // True for a real calendar date written as YYYY-MM-DD (rejects 2027-02-30).
 export function isDateOnly(value) {
   if (typeof value !== 'string' || !DATE_ONLY.test(value)) return false;

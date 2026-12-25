@@ -4,6 +4,7 @@ import { conflict, notFound, unprocessable } from '../utils/httpError.js';
 import { pageOf } from '../utils/pagination.js';
 import { matchesText } from '../utils/search.js';
 import { depositProblems } from '../validators/common.validators.js';
+import { filterAvailable } from './availability.service.js';
 import { checkMediaExists, invalid, isUniqueViolation, slugForNew, slugTaken } from './catalog.helpers.js';
 
 // Service categories (SVC-01..03). Each has a booking mode that decides how its items book.
@@ -13,17 +14,18 @@ const categoryNotFound = () => notFound('CATEGORY_NOT_FOUND', 'This category doe
 export const listPublic = () => categoryModel.listPublic();
 
 // A category page: the category and one page of its visible items, filtered by text and price.
-// `from`, `to` and `guests` are accepted now; P5's availability check will filter by them.
-export async function getPublicPage(slug, { q, minPrice, maxPrice, page, pageSize }) {
+// With dates or a party size, only items that are free and big enough stay.
+export async function getPublicPage(slug, { q, minPrice, maxPrice, from, to, guests, page, pageSize }) {
   const category = await categoryModel.findPublicBySlug(slug);
   if (!category) throw categoryNotFound();
-  const items = category.items.filter((item) => {
+  let items = category.items.filter((item) => {
     if (q && !matchesText(item.name, q)) return false;
     const price = fromPrice(item);
-    if (minPrice && (!price || price.lt(minPrice))) return false;
+    if (Number(minPrice) > 0 && (!price || price.lt(minPrice))) return false;
     if (maxPrice && (!price || price.gt(maxPrice))) return false;
     return true;
   });
+  if (from || guests) items = await filterAvailable(items, { from, to, guests });
   return { category, items: pageOf(items, { page, pageSize }) };
 }
 

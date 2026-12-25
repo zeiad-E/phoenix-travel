@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Phoenix Travel API
-  version: 0.4.0
+  version: 0.5.0
   description: |
     REST API for the Phoenix Travel website (Marsa Matrouh, Egypt) and its dashboard.
 
@@ -44,6 +44,19 @@ tags:
       language, other text may leave one empty. Slugs are made from the English name when not given.
   - name: Admin media
     description: The dashboard's media library, and the photo lists of items and hotels.
+  - name: Bookings
+    description: |
+      Quote a price and book. A new booking is PENDING and holds its dates until an admin confirms it
+      or `holdExpiresAt` passes (24 hours unless changed in Settings). The office confirms by phone or WhatsApp.
+  - name: Admin bookings
+    description: |
+      Manage bookings, enter phone bookings and see the calendar. A status can only change like this:
+      PENDING to CONFIRMED or CANCELLED; CONFIRMED to COMPLETED, CANCELLED or NO_SHOW. PENDING becomes
+      EXPIRED by itself when its hold runs out. Cancelled, expired and no-show bookings free their dates.
+  - name: Payments
+    description: |
+      Calls made by payment providers, not by the site. Only cash is available today; Paymob and Fawry
+      answer 404 until their keys are set, then `501 PROVIDER_NOT_IMPLEMENTED` until they are integrated.
 paths:
   /health:
     get:
@@ -341,8 +354,8 @@ paths:
       description: |
         The category and one page of its visible items. `q` searches item names in every language,
         ignoring case and Arabic spelling variants. `minPrice`/`maxPrice` compare the item's "from" price.
-        `from`, `to` and `guests` are accepted and validated; they start filtering by availability once
-        the booking engine is live.
+        With `from` and `to`, rooms and apartments must be free every night (and allow a stay that short);
+        other items must be in season on one of the days. With `guests`, the free rooms must hold everyone.
       operationId: getCategory
       parameters:
         - $ref: '#/components/parameters/Lang'
@@ -1109,6 +1122,11 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: "The units are already booked or blocked on these dates (`BLOCK_OVER_BOOKINGS`); `details.available` says how many are free."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422':
           description: "The item is not one of rooms and apartments (STOCK, UNIT) (`WRONG_BOOKING_MODE`); or more units than the item has (`BLOCK_EXCEEDS_STOCK`)."
@@ -1142,6 +1160,11 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: "The units are already booked or blocked on these dates (`BLOCK_OVER_BOOKINGS`); `details.available` says how many are free."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422':
           description: "More units than the item has (`BLOCK_EXCEEDS_STOCK`)."
@@ -1337,6 +1360,361 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+
+  /items/{slug}/availability:
+    parameters:
+      - $ref: '#/components/parameters/Slug'
+    get:
+      tags: [Catalog]
+      summary: What is free, day by day
+      description: |
+        One entry per day of [from, to). `available` counts free units: rooms or apartments, places on an
+        activity, or rides when it is sold per ride. `null` means no limit. Past days and days out of season
+        are 0. An activity with time slots also lists what is left in each; `available` is then their sum.
+      operationId: getItemAvailability
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date }, example: '2027-08-01' }
+        - { name: to, in: query, required: true, description: "The day after the last night, at most 120 nights after `from`.", schema: { type: string, format: date }, example: '2027-09-01' }
+      responses:
+        '200':
+          description: The days.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/AvailabilityDay' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /bookings/quote:
+    post:
+      tags: [Bookings]
+      summary: Price a booking
+      description: |
+        The full price, the deposit and whether the dates are free right now. Nothing is saved or held,
+        so `POST /bookings` checks again.
+      operationId: quoteBooking
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingSelection' }
+      responses:
+        '200':
+          description: The quote.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [quote]
+                properties:
+                  quote: { $ref: '#/components/schemas/Quote' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: "The booking breaks one of the item's rules (`BOOKING_NOT_ALLOWED`, `MIN_NIGHTS`, `TOO_MANY_GUESTS`, `NO_ROUND_TRIP`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /bookings:
+    post:
+      tags: [Bookings]
+      summary: Book
+      description: |
+        Creates a PENDING booking and holds its dates. Send the same selection as the quote, plus the
+        customer. The form must also have a hidden text field `website` that stays empty: when it is filled
+        in, the sender is a robot and gets a 201 with nothing saved. At most 10 bookings an hour per IP.
+      operationId: createBooking
+      parameters:
+        - $ref: '#/components/parameters/Lang'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateBookingRequest' }
+      responses:
+        '201':
+          description: Booked. The dates are held until `holdExpiresAt`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreatedBooking' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: "Someone else has just taken the dates (`BOOKING_UNAVAILABLE`); `details.available` says how many units are left."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: "The booking breaks one of the item's rules (`BOOKING_NOT_ALLOWED`, `MIN_NIGHTS`, `TOO_MANY_GUESTS`, `NO_ROUND_TRIP`), or the payment method is off (`PAYMENT_METHOD_DISABLED`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: "Too many bookings from this IP (`TOO_MANY_BOOKINGS`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/bookings:
+    get:
+      tags: [Admin bookings]
+      summary: List bookings
+      description: Newest first. `from` and `to` filter by start date, both included.
+      operationId: adminListBookings
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/BookingStatus' } }
+        - { name: categoryId, in: query, schema: { type: string } }
+        - { name: itemId, in: query, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: q, in: query, description: "Part of a name, phone number (any format) or reference.", schema: { type: string, maxLength: 100 } }
+      responses:
+        '200':
+          description: One page of bookings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/AdminBooking' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Admin bookings]
+      summary: Enter a booking
+      description: |
+        For bookings taken by phone or WhatsApp. It takes the dates like any other booking. Unlike the site,
+        it also accepts hidden and WhatsApp-only items (with a price) and past dates.
+      operationId: adminCreateBooking
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminCreateBookingRequest' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [booking]
+                properties:
+                  booking: { $ref: '#/components/schemas/AdminBooking' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: "The dates are taken (`BOOKING_UNAVAILABLE`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422':
+          description: "As for `POST /bookings`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/bookings/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Admin bookings]
+      summary: A booking
+      operationId: adminGetBooking
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '200':
+          description: The booking.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [booking]
+                properties:
+                  booking: { $ref: '#/components/schemas/AdminBooking' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Admin bookings]
+      summary: Edit notes, deposit or payment status
+      operationId: adminUpdateBooking
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateBookingRequest' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [booking]
+                properties:
+                  booking: { $ref: '#/components/schemas/AdminBooking' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+
+  /admin/bookings/{id}/status:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Admin bookings]
+      summary: Change the status
+      operationId: adminSetBookingStatus
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: '#/components/schemas/BookingStatus' }
+      responses:
+        '200':
+          description: Changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [booking]
+                properties:
+                  booking: { $ref: '#/components/schemas/AdminBooking' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422':
+          description: "That change is not allowed (`INVALID_TRANSITION`); `details` has `from` and `to`. A pending booking whose hold ran out counts as EXPIRED."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/bookings/{id}/extend-hold:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Admin bookings]
+      summary: Hold the dates longer
+      operationId: adminExtendHold
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hours]
+              properties:
+                hours: { type: integer, minimum: 1, maximum: 168, description: Added to the current end of the hold. }
+      responses:
+        '200':
+          description: Extended.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [booking]
+                properties:
+                  booking: { $ref: '#/components/schemas/AdminBooking' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422':
+          description: "Only a pending booking whose hold is still running can be extended (`INVALID_TRANSITION`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/calendar:
+    get:
+      tags: [Admin bookings]
+      summary: Booking calendar
+      description: |
+        Every room type and apartment with its bookings, blocked dates and free units for each night of
+        [from, to). Only bookings that take up dates are listed (confirmed, completed, and pending on hold).
+      operationId: adminCalendar
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date }, example: '2027-08-01' }
+        - { name: to, in: query, required: true, description: "The day after the last night, at most 120 nights after `from`.", schema: { type: string, format: date }, example: '2027-09-01' }
+        - { name: categoryId, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: One row per item.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/CalendarRow' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /payments/{provider}/webhook:
+    post:
+      tags: [Payments]
+      summary: Payment result from a provider
+      description: |
+        The provider reports a paid or failed payment. The body is the provider's own format and is trusted
+        only after its signature is checked. The payment is recorded and the booking's payment status
+        updated. Sending the same event again changes nothing, and a failed attempt never undoes a paid booking.
+      operationId: paymentWebhook
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          description: The provider's code in lower case.
+          schema: { type: string, enum: [paymob, fawry] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: The provider's payload. }
+      responses:
+        '200':
+          description: Recorded, now or by an earlier call.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received]
+                properties:
+                  received: { type: boolean, const: true }
+              example: { received: true }
+        '404':
+          description: |
+            The provider is unknown, not configured or has no webhook (`PAYMENT_PROVIDER_NOT_FOUND`), or no
+            booking has this reference (`BOOKING_NOT_FOUND`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '501':
+          description: The provider's keys are set but its integration is not finished (`PROVIDER_NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
 components:
   securitySchemes:
@@ -2021,7 +2399,7 @@ components:
       properties:
         startDate: { type: string, format: date }
         endDate: { type: string, format: date }
-        price: { $ref: '#/components/schemas/Money' }
+        price: { $ref: '#/components/schemas/Money', description: 'Above 0.' }
         label: { type: [string, 'null'], maxLength: 60 }
     PriceRuleCreate:
       allOf:
@@ -2074,6 +2452,229 @@ components:
             properties:
               mediaId: { type: string }
               isCover: { type: boolean }
+    BookingStatus:
+      type: string
+      enum: [PENDING, CONFIRMED, COMPLETED, CANCELLED, NO_SHOW, EXPIRED]
+    AvailabilityDay:
+      type: object
+      required: [date, available]
+      properties:
+        date: { type: string, format: date }
+        available: { type: [integer, 'null'], description: "Free units; null means no limit." }
+        slots:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              startTime: { type: string, example: '17:00' }
+              available: { type: [integer, 'null'] }
+    BookingSelection:
+      type: object
+      required: [itemId, startDate]
+      properties:
+        itemId: { type: string }
+        startDate: { type: string, format: date, description: Check-in day, or the day of the trip. }
+        endDate: { type: [string, 'null'], format: date, description: "Check-out day. Required for rooms and apartments, ignored otherwise." }
+        quantity: { type: integer, minimum: 1, maximum: 100, default: 1, description: "Rooms, vehicles or rides. Ignored for items sold per person or ticket." }
+        adults: { type: integer, minimum: 1, maximum: 500, default: 1 }
+        children: { type: integer, minimum: 0, maximum: 500, default: 0 }
+        timeSlotId: { type: [string, 'null'], description: Required when the activity has time slots. }
+        routeId: { type: [string, 'null'], description: Required for a vehicle. }
+        roundTrip: { type: boolean, default: false }
+        pickupAddress: { type: [string, 'null'], maxLength: 300, description: Vehicles only. }
+        pickupTime: { type: [string, 'null'], example: '09:30', description: Vehicles only. }
+    CreateBookingRequest:
+      allOf:
+        - $ref: '#/components/schemas/BookingSelection'
+        - type: object
+          required: [customerName, customerPhone, acceptTerms]
+          properties:
+            customerName: { type: string, minLength: 2, maxLength: 80 }
+            customerPhone: { type: string, example: '+201001234567', description: "International number; spaces and dashes are removed." }
+            phoneIsWhatsapp: { type: boolean, default: true }
+            customerEmail: { type: [string, 'null'], format: email }
+            nationality: { type: [string, 'null'], example: EG, description: ISO 3166-1 alpha-2 country code. }
+            notes: { type: [string, 'null'], maxLength: 1000 }
+            paymentMethod: { type: string, enum: [CASH, PAYMOB, FAWRY], default: CASH, description: "One of the methods switched on in Settings; today only CASH." }
+            acceptTerms: { type: boolean, const: true, description: The customer accepted the terms and cancellation policy. }
+            website: { type: string, description: Hidden field that must stay empty. }
+    AdminCreateBookingRequest:
+      allOf:
+        - $ref: '#/components/schemas/BookingSelection'
+        - type: object
+          required: [customerName, customerPhone]
+          properties:
+            customerName: { type: string, minLength: 2, maxLength: 80 }
+            customerPhone: { type: string, example: '+201001234567', description: "International number; spaces and dashes are removed." }
+            phoneIsWhatsapp: { type: boolean, default: true }
+            customerEmail: { type: [string, 'null'], format: email }
+            nationality: { type: [string, 'null'], example: EG, description: ISO 3166-1 alpha-2 country code. }
+            notes: { type: [string, 'null'], maxLength: 1000 }
+            paymentMethod: { type: string, enum: [CASH, PAYMOB, FAWRY], default: CASH, description: "One of the methods switched on in Settings; today only CASH." }
+            status: { type: string, enum: [PENDING, CONFIRMED], default: PENDING }
+            internalNotes: { type: [string, 'null'], maxLength: 2000 }
+    UpdateBookingRequest:
+      type: object
+      minProperties: 1
+      properties:
+        internalNotes: { type: [string, 'null'], maxLength: 2000 }
+        depositReceived: { type: boolean }
+        paymentStatus: { type: string, enum: [UNPAID, PAID, REFUNDED, FAILED] }
+    PriceBreakdown:
+      type: object
+      required: [lines, total, deposit, currency]
+      properties:
+        lines:
+          type: array
+          description: What makes up the total. Nights at different prices get a line each.
+          items:
+            type: object
+            required: [labelKey, quantity, unitPrice, amount]
+            properties:
+              labelKey: { type: string, enum: [nights, adults, children, adultTickets, childTickets, rides, oneWay, roundTrip], description: The site's dictionaries turn it into text. }
+              quantity: { type: integer }
+              unitPrice: { $ref: '#/components/schemas/Money' }
+              amount: { $ref: '#/components/schemas/Money' }
+              startDate: { type: string, format: date, description: Nights only. }
+              endDate: { type: string, format: date, description: "Nights only, exclusive." }
+              nights: { type: integer, description: Nights only. }
+        total: { $ref: '#/components/schemas/Money' }
+        deposit: { $ref: '#/components/schemas/Money' }
+        currency: { type: string, const: EGP }
+    Quote:
+      allOf:
+        - $ref: '#/components/schemas/PriceBreakdown'
+        - type: object
+          required: [available, canBook]
+          properties:
+            available: { type: [integer, 'null'], description: "Units free for the chosen dates; null means no limit." }
+            canBook: { type: boolean, description: Whether enough units are free for this booking. }
+    CreatedBooking:
+      type: object
+      required: [booking, payment]
+      properties:
+        booking:
+          type: object
+          required: [reference, status, total, deposit, currency, holdExpiresAt, whatsappUrl]
+          properties:
+            reference: { type: string, example: PX-2027-00042 }
+            status: { $ref: '#/components/schemas/BookingStatus' }
+            total: { $ref: '#/components/schemas/Money' }
+            deposit: { $ref: '#/components/schemas/Money' }
+            currency: { type: string, const: EGP }
+            holdExpiresAt: { type: string, format: date-time }
+            whatsappUrl: { type: [string, 'null'], description: "Opens a WhatsApp chat with the office, with the reference typed in." }
+        payment:
+          type: object
+          required: [type]
+          description: What the customer does next to pay. `none` for cash.
+          properties:
+            type: { type: string, enum: [none, redirect, reference] }
+            url: { type: string }
+            reference: { type: string }
+    AdminBooking:
+      type: object
+      properties:
+        id: { type: string }
+        reference: { type: string, example: PX-2027-00042 }
+        source: { type: string, enum: [WEBSITE, ADMIN] }
+        status: { $ref: '#/components/schemas/BookingStatus' }
+        item:
+          type: object
+          description: The item as it is now.
+          properties:
+            id: { type: string }
+            slug: { type: string }
+            name: { $ref: '#/components/schemas/LocalizedText' }
+            archivedAt: { type: [string, 'null'], format: date-time }
+            category:
+              type: object
+              properties:
+                id: { type: string }
+                slug: { type: string }
+                name: { $ref: '#/components/schemas/LocalizedText' }
+        snapshot: { type: object, additionalProperties: true, description: "The item when it was booked: name, category, booking mode, price unit, and its hotel, route or time slot." }
+        startDate: { type: string, format: date }
+        endDate: { type: [string, 'null'], format: date }
+        timeSlotId: { type: [string, 'null'] }
+        routeId: { type: [string, 'null'] }
+        roundTrip: { type: boolean }
+        pickupAddress: { type: [string, 'null'] }
+        pickupTime: { type: [string, 'null'] }
+        quantity: { type: integer, description: "Units taken. For items sold per person, the number of people." }
+        adults: { type: integer }
+        children: { type: integer }
+        customerName: { type: string }
+        customerPhone: { type: string }
+        phoneIsWhatsapp: { type: boolean }
+        customerEmail: { type: [string, 'null'] }
+        nationality: { type: [string, 'null'] }
+        whatsappUrl: { type: [string, 'null'], description: "Opens a WhatsApp chat with the customer; null when their phone is not on WhatsApp." }
+        notes: { type: [string, 'null'] }
+        internalNotes: { type: [string, 'null'] }
+        price: { $ref: '#/components/schemas/PriceBreakdown' }
+        totalPrice: { $ref: '#/components/schemas/Money' }
+        depositAmount: { $ref: '#/components/schemas/Money' }
+        depositReceived: { type: boolean }
+        paymentMethod: { type: string, enum: [CASH, PAYMOB, FAWRY] }
+        paymentStatus: { type: string, enum: [UNPAID, PAID, REFUNDED, FAILED] }
+        holdExpiresAt: { type: [string, 'null'], format: date-time }
+        confirmedAt: { type: [string, 'null'], format: date-time }
+        cancelledAt: { type: [string, 'null'], format: date-time }
+        createdBy: { $ref: '#/components/schemas/BookingAdmin' }
+        statusChangedBy: { $ref: '#/components/schemas/BookingAdmin' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    BookingAdmin:
+      type: [object, 'null']
+      description: The admin who did it. null for the website, or when that account was deleted.
+      properties:
+        id: { type: string }
+        username: { type: string }
+    CalendarRow:
+      type: object
+      required: [item, nights, bookings, blocks]
+      properties:
+        item:
+          type: object
+          properties:
+            id: { type: string }
+            slug: { type: string }
+            name: { $ref: '#/components/schemas/LocalizedText' }
+            active: { type: boolean }
+            stockQuantity: { type: integer }
+            category: { type: object, additionalProperties: true }
+            hotel: { type: [object, 'null'], additionalProperties: true }
+        nights:
+          type: array
+          items:
+            type: object
+            properties:
+              date: { type: string, format: date }
+              available: { type: integer }
+        bookings:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              reference: { type: string }
+              status: { $ref: '#/components/schemas/BookingStatus' }
+              customerName: { type: string }
+              startDate: { type: string, format: date }
+              endDate: { type: string, format: date }
+              quantity: { type: integer }
+        blocks:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              startDate: { type: string, format: date }
+              endDate: { type: string, format: date }
+              quantity: { type: integer }
+              note: { type: [string, 'null'] }
   responses:
     BadRequest:
       description: The request is invalid (`VALIDATION_FAILED`, `INVALID_JSON`).

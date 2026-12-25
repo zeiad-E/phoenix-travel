@@ -89,7 +89,7 @@ export const RouteBody = bodies(
 export const SlotBody = bodies({ startTime: timeSchema, label: optionalText(100).nullable(), active: z.boolean(), sortOrder }, ['startTime']);
 
 export const PriceRuleBody = bodies(
-  { startDate: dateOnlySchema, endDate: dateOnlySchema, price: moneySchema, label: z.string().trim().max(60).nullable() },
+  { startDate: dateOnlySchema, endDate: dateOnlySchema, price: priceSchema, label: z.string().trim().max(60).nullable() },
   ['startDate', 'endDate', 'price'],
 );
 

@@ -86,14 +86,21 @@ Every error has the same shape:
 | 415 | `UNSUPPORTED_ENCODING` / `UNSUPPORTED_CHARSET` | The body uses an encoding the API does not read. |
 | 422 | `MODE_LOCKED` | The category has items, so its booking mode is fixed. |
 | 422 | `WRONG_BOOKING_MODE` | This part does not apply to the item's booking mode (e.g. a route on an apartment). |
+| 404 | `BOOKING_NOT_FOUND`, `PAYMENT_PROVIDER_NOT_FOUND` | No such booking / no payment provider with that name is set up. |
+| 409 | `BLOCK_OVER_BOOKINGS` | Those units are already booked or blocked; `details.available` says how many are free. |
+| 409 | `BOOKING_UNAVAILABLE` | The dates or places are taken; `details.available` says how many units are left. |
+| 422 | `BOOKING_NOT_ALLOWED` | The item cannot be booked on the site (hidden, WhatsApp-only, or without a price). |
+| 422 | `MIN_NIGHTS` / `TOO_MANY_GUESTS` / `NO_ROUND_TRIP` | The booking breaks one of the item's rules; `details` has the limit. |
+| 422 | `PAYMENT_METHOD_DISABLED` | The payment method is off in Settings or not set up. |
+| 422 | `INVALID_TRANSITION` | The booking's status cannot change that way; `details` has `from` and `to`. |
 | 422 | `BLOCK_EXCEEDS_STOCK` | The block takes more units than the item has. |
 | 422 | `CANNOT_DELETE_SELF` / `LAST_ADMIN` | An admin tried to delete their own account, or the last admin. |
 | 429 | `TOO_MANY_REQUESTS` | Rate limit reached; wait `Retry-After` seconds. |
 | 429 | `TOO_MANY_ATTEMPTS` | Too many failed logins; wait 15 minutes. |
+| 429 | `TOO_MANY_BOOKINGS` | More than 10 bookings from this IP in an hour. |
+| 501 | `PROVIDER_NOT_IMPLEMENTED` | The payment provider has keys but its integration is not written yet. |
 | 500 | `INTERNAL_ERROR` | A bug on our side; quote `requestId`. |
 | 503 | — | `GET /health` only: the database is down. |
-
-Later phases add their own codes (e.g. `BOOKING_UNAVAILABLE`); each is listed with its endpoint in the OpenAPI file.
 
 ## Pagination
 
@@ -126,6 +133,25 @@ Every category has a **booking mode**, fixed once it has items. It decides which
 
 Then attach media with `PUT /admin/items/{id}/media` or `PUT /admin/hotels/{id}/media`. Send the whole list in display order; the one marked `isCover` is the cover, else the first.
 
+## Bookings
+
+1. `GET /items/{slug}/availability?from&to` fills the calendar: free units per day (`null` = no limit).
+2. `POST /bookings/quote` prices the selection. Call it on every change; it saves nothing.
+3. `POST /bookings` books. It checks price and availability again, so handle `409 BOOKING_UNAVAILABLE` by asking for other dates. Two people can never get the last room.
+
+What to send depends on the booking mode: `STOCK` and `UNIT` need `endDate` (and `quantity` rooms); `ACTIVITY` needs `timeSlotId` when the item has time slots; `ROUTE` needs `routeId`, with `roundTrip`, `pickupAddress` and `pickupTime` if wanted. Fields that do not apply are ignored. The form also needs a hidden `website` field that stays empty (a spam trap).
+
+A new booking is `PENDING` and holds its dates until `holdExpiresAt`. The office then confirms it by phone or WhatsApp:
+
+| From | Can become |
+|---|---|
+| `PENDING` | `CONFIRMED`, `CANCELLED`, or `EXPIRED` by itself when the hold runs out |
+| `CONFIRMED` | `COMPLETED`, `CANCELLED`, `NO_SHOW` |
+
+`PENDING` (while held), `CONFIRMED` and `COMPLETED` bookings take up dates; the others free them. A booking keeps the price and the item's name from the moment it was made. The deposit is only information while payment is in cash.
+
+Vehicles have no stock count: the office confirms each trip.
+
 ## Rate limits
 
 Each IP may make **300 requests per 5 minutes** across the API. Sensitive endpoints (login, bookings, reviews) add stricter limits of their own. Every response carries the standard `RateLimit` and `RateLimit-Policy` headers.
@@ -149,6 +175,10 @@ Limits count the visitor's IP, so behind a proxy (Nginx, a load balancer) set `T
 | GET | `/hotels` | — | Active hotels |
 | GET | `/hotels/{slug}` | — | A hotel and its room types |
 | GET | `/items/{slug}` | — | An item's page |
+| GET | `/items/{slug}/availability` | — | What is free, day by day |
+| POST | `/bookings/quote` | — | Price a booking |
+| POST | `/bookings` | — | Book |
+| POST | `/payments/{provider}/webhook` | provider signature | A payment result from Paymob or Fawry |
 | POST | `/admin/auth/login` | — | Sign in |
 | POST | `/admin/auth/refresh` | refresh cookie | New tokens |
 | POST | `/admin/auth/logout` | — | Sign out |
@@ -157,7 +187,6 @@ Limits count the visitor's IP, so behind a proxy (Nginx, a load balancer) set `T
 | POST | `/admin/admins` | admin | Add an admin |
 | PATCH | `/admin/admins/{id}` | admin | Rename an admin or change their password |
 | DELETE | `/admin/admins/{id}` | admin | Remove an admin |
-
 | GET, PUT | `/admin/settings` | admin | Site settings |
 | GET, POST | `/admin/categories` | admin | List, add |
 | GET, PATCH, DELETE | `/admin/categories/{id}` | admin | Read, edit, delete an empty one |
@@ -172,5 +201,8 @@ Limits count the visitor's IP, so behind a proxy (Nginx, a load balancer) set `T
 | PATCH, DELETE | `/admin/routes/{id}`, `/admin/slots/{id}`, `/admin/price-rules/{id}`, `/admin/blocks/{id}` | admin | Edit, delete one part |
 | GET, POST | `/admin/media` | admin | Library, upload |
 | PATCH, DELETE | `/admin/media/{id}` | admin | Alt text, delete unused |
-
-This table grows with each phase (bookings in P5, reviews and reports in P6).
+| GET, POST | `/admin/bookings` | admin | List (filters, search, paging), enter a phone booking |
+| GET, PATCH | `/admin/bookings/{id}` | admin | Read, edit notes, deposit and payment status |
+| POST | `/admin/bookings/{id}/status` | admin | Confirm, cancel, complete, no-show |
+| POST | `/admin/bookings/{id}/extend-hold` | admin | Hold the dates longer |
+| GET | `/admin/calendar` | admin | Rooms and apartments with bookings, blocks and free units |

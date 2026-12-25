@@ -6,10 +6,11 @@ import { localizedSchema } from '../utils/localized.js';
 // Only these keys can be read or written through the API; anything else in the Setting table
 // (e.g. system.*) stays internal.
 
-// '+20 111 240-4347' → '+201112404347'. International format, so wa.me links work.
-const phone = z
+// '+20 111 240-4347' → '+201112404347'. International format, so wa.me links work. Many people
+// keep the 0 of the local number (+20 0111...), which reaches nobody, so it is dropped.
+export const phoneSchema = z
   .string()
-  .overwrite((value) => value.replace(/[\s().-]/g, ''))
+  .overwrite((value) => value.replace(/[\s().-]/g, '').replace(/^\+200/, '+20'))
   .regex(/^\+[1-9]\d{7,14}$/, 'must be an international number, e.g. +201112404347');
 
 const text = localizedSchema([], { max: 300 });
@@ -19,8 +20,8 @@ export const SOCIAL_NETWORKS = Object.freeze(['facebook', 'instagram', 'tiktok',
 
 export const SETTINGS = Object.freeze({
   'brand.name': { schema: text, default: {} },
-  'contact.phone': { schema: z.union([z.literal(''), phone]), default: '' },
-  'contact.whatsapp': { schema: phone, default: '' },
+  'contact.phone': { schema: z.union([z.literal(''), phoneSchema]), default: '' },
+  'contact.whatsapp': { schema: phoneSchema, default: '' },
   'contact.email': { schema: z.union([z.literal(''), z.email()]), default: '' },
   'contact.address': { schema: text, default: {} },
   'contact.map': {

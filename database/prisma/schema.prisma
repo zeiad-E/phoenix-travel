@@ -102,6 +102,9 @@ model AdminUser {
   refreshTokens  RefreshToken[]
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
+
+  bookingsCreated       Booking[] @relation("BookingCreatedBy")
+  bookingsStatusChanged Booking[] @relation("BookingStatusChangedBy")
 }
 
 // Login returns a short-lived JWT access token (never stored) and a random refresh token.
@@ -385,6 +388,12 @@ model Booking {
   payments        Payment[]
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
+
+  // Which admin entered a manual booking, and which one last changed the status.
+  createdByAdminId       String?
+  createdByAdmin         AdminUser? @relation("BookingCreatedBy", fields: [createdByAdminId], references: [id], onDelete: SetNull)
+  statusChangedByAdminId String?
+  statusChangedByAdmin   AdminUser? @relation("BookingStatusChangedBy", fields: [statusChangedByAdminId], references: [id], onDelete: SetNull)
 
   @@index([itemId, startDate, endDate])
   @@index([status, holdExpiresAt])

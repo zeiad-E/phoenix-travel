@@ -36,6 +36,7 @@ export const findPublicBySlug = (slug, today) =>
       routes: { where: { active: true }, orderBy: PART_ORDER },
       timeSlots: { where: { active: true }, orderBy: [{ sortOrder: 'asc' }, { startTime: 'asc' }] },
       priceRules: { where: { endDate: { gt: today } }, orderBy: { startDate: 'asc' } },
+      _count: { select: { timeSlots: true } }, // inactive ones included
     },
   });
 
@@ -48,6 +49,29 @@ export const listForAdmin = ({ categoryId, hotelId, archived }) =>
   });
 
 export const findById = (id, db = prisma) => db.item.findUnique({ where: { id }, include: ADMIN_INCLUDE });
+
+// Rooms and apartments for the booking calendar. An archived one stays while it has bookings
+// between the two Dates: those guests are still coming.
+export const listNightly = (categoryId, start, end) =>
+  prisma.item.findMany({
+    where: {
+      categoryId,
+      category: { bookingMode: { in: ['STOCK', 'UNIT'] } },
+      OR: [
+        { archivedAt: null },
+        { bookings: { some: { status: { in: ['PENDING', 'CONFIRMED', 'COMPLETED'] }, startDate: { lt: end }, endDate: { gt: start } } } },
+      ],
+    },
+    orderBy: ITEM_ORDER,
+    include: { category: CATEGORY_SELECT, hotel: { select: { id: true, slug: true, name: true } } },
+  });
+
+// An item with everything the price and availability of a booking depend on.
+export const findForBooking = (id, db = prisma) =>
+  db.item.findUnique({
+    where: { id },
+    include: { category: true, hotel: true, priceRules: true, routes: { where: { active: true } }, timeSlots: true },
+  });
 
 // An item with its category's booking mode, for the rules of its parts.
 export const findWithMode = (id, db = prisma) =>

@@ -2,6 +2,7 @@ import { createApp } from './app.js';
 import { SERVER_TIMEOUTS } from './config/constants.js';
 import { config } from './config/env.js';
 import { prisma } from './db/prisma.js';
+import { startHoldExpiryJob } from './jobs/expireHolds.js';
 import { logger } from './utils/logger.js';
 
 // Starts the HTTP server and shuts it down cleanly: on SIGTERM (docker stop) or Ctrl+C it
@@ -13,6 +14,8 @@ const app = createApp();
 const server = app.listen(config.port, () => {
   logger.info(`Phoenix Travel API listening on http://localhost:${config.port} (${config.nodeEnv})`);
 });
+
+const stopHoldExpiryJob = startHoldExpiryJob();
 
 // Slow or stuck clients must not hold connections forever (values and reasons in constants.js).
 Object.assign(server, SERVER_TIMEOUTS);
@@ -28,6 +31,7 @@ function shutdown(reason, exitCode = 0) {
   if (shuttingDown) return;
   shuttingDown = true;
   logger.info(`Shutting down (${reason})`);
+  stopHoldExpiryJob();
 
   // If something hangs, exit anyway rather than block a deploy.
   setTimeout(() => {
