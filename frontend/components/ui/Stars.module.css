@@ -1,0 +1,12 @@
+.stars {
+  display: inline-flex;
+  gap: 0.125rem;
+}
+
+.stars svg {
+  color: color-mix(in srgb, currentColor 25%, transparent);
+}
+
+.stars svg[data-on] {
+  color: var(--flame);
+}

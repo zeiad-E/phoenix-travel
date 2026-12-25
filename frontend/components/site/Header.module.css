@@ -1,0 +1,176 @@
+.header {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
+  height: var(--header);
+  padding-inline: var(--gutter);
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 3vw, 2.5rem);
+  color: #fff;
+}
+
+.header :focus-visible {
+  outline-color: currentColor;
+}
+
+/* the paper slides in behind the menu once the sea is gone */
+.header::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--paper);
+  box-shadow: 0 1px 0 rgb(27 31 58 / 0.1);
+  transform: translateY(-102%);
+  transition: transform 0.45s var(--ease);
+}
+
+.header[data-solid] {
+  color: var(--ink);
+}
+
+.header[data-solid]::before {
+  transform: none;
+}
+
+.header a {
+  text-decoration: none;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  margin-inline-end: auto;
+  font: 400 1.375rem / 1 var(--font-bree), serif;
+  white-space: nowrap;
+}
+
+.brand img {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.brand b {
+  font-weight: 400;
+  color: var(--gold);
+}
+
+.header[data-solid] .brand b {
+  color: var(--crimson);
+}
+
+.nav {
+  display: flex;
+  gap: clamp(1rem, 2.4vw, 2.25rem);
+}
+
+.nav a,
+.tools > a:first-child {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  background: linear-gradient(currentColor, currentColor) 0 calc(50% + 0.85em) / 0 2px no-repeat;
+  transition: background-size 0.35s var(--ease);
+}
+
+.nav a:dir(rtl),
+.tools > a:first-child:dir(rtl) {
+  background-position-x: 100%;
+}
+
+.nav a:hover,
+.tools > a:first-child:hover {
+  background-size: 100% 2px;
+}
+
+.nav a[aria-current] {
+  background-size: 100% 2px;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.875rem, 2vw, 1.75rem);
+}
+
+.header .chat {
+  min-height: 2.75rem;
+  padding: 0.5rem 1.125rem;
+  font-size: var(--text-sm);
+}
+
+.toggle,
+.menu {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .nav {
+    display: none;
+  }
+
+  .toggle {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .menu:not([hidden]) {
+    position: absolute;
+    inset: 100% 0 auto;
+    display: grid;
+    padding: 0.5rem var(--gutter) 2rem;
+    background: var(--paper);
+    box-shadow: 0 1.5rem 2rem -1rem rgb(15 19 52 / 0.35);
+  }
+
+  .menu a {
+    padding-block: 0.625rem;
+    font: 400 1.75rem / 1.4 var(--font-display);
+  }
+
+  .menu a[aria-current] {
+    color: var(--crimson);
+  }
+}
+
+@media (max-width: 560px) {
+  .header {
+    gap: 0.75rem;
+  }
+
+  .tools {
+    gap: 0.5rem;
+  }
+
+  .brand {
+    gap: 0.5rem;
+    font-size: 1.125rem;
+  }
+
+  .brand img {
+    width: 2.375rem;
+    height: 2.375rem;
+  }
+
+  .chat span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .header .chat {
+    padding: 0.5rem 0.6875rem;
+  }
+}
+
+@media (max-width: 400px) {
+  .brand b {
+    display: none;
+  }
+}

@@ -1,0 +1,234 @@
+/* Phoenix Travel: design tokens and the few rules every page shares. */
+
+:root {
+  /* brand, from the logo */
+  --crimson: #a3123a;
+  --crimson-deep: #7d0c2b;
+  --plum: #5e1a55;
+  --flame: #f28c1e;
+  --gold: #ffc20e;
+
+  /* the place */
+  --sea: #0a6f86;
+  --sea-deep: #073f57;
+  --turquoise: #2bb5c8;
+  --night: #0f1334;
+  --paper: #ffffff;
+  --foam: #eef7f8;
+  --ink: #1b1f3a;
+  --ink-soft: #4d5270;
+  --whatsapp: #25d366;
+
+  --font-body: var(--font-text), system-ui, sans-serif;
+  --font-display: var(--font-bree), Georgia, serif;
+  --small-title: 400 var(--text-lg) / 1.25 var(--font-display);
+
+  /* type: fluid, 1.3 between steps on wide screens */
+  --text-sm: 0.9375rem;
+  --text-md: clamp(1.0625rem, 0.98rem + 0.3vw, 1.1875rem);
+  --text-lg: clamp(1.3rem, 1.15rem + 0.6vw, 1.625rem);
+  --text-xl: clamp(2rem, 1.45rem + 2.4vw, 3.375rem);
+  --text-2xl: clamp(2.5rem, 1.6rem + 3.9vw, 5rem);
+
+  --gutter: clamp(1.125rem, 4.4vw, 4.5rem);
+  --wide: 84rem;
+  --section: clamp(4.5rem, 9vw, 8.5rem);
+  --header: 4.5rem;
+
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:lang(ar) {
+  --font-display: var(--font-rakkas), var(--font-text), serif;
+  --small-title: 700 var(--text-lg) / 1.5 var(--font-body);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--header) + 1rem);
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 var(--text-md) / 1.65 var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+:lang(ar) body {
+  line-height: 1.85;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  line-height: 1.06;
+  text-wrap: balance;
+}
+
+:lang(ar) :is(h1, h2, h3) {
+  line-height: 1.28;
+}
+
+/* Rakkas is a poster face: small headings in Arabic use the text face, so they stay easy to read */
+:lang(ar) h3 {
+  font-family: var(--font-body);
+  font-weight: 700;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+img,
+svg,
+canvas {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  color: inherit;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+ul,
+ol {
+  list-style: none;
+  padding: 0;
+}
+
+::selection {
+  background: var(--gold);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.skip {
+  position: fixed;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 0.75rem;
+  z-index: 100;
+  padding: 0.75rem 1.25rem;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 6px;
+  transform: translateY(-200%);
+}
+
+.skip:focus {
+  transform: none;
+}
+
+/* Buttons. One loud style, one quiet style. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  min-height: 3.25rem;
+  padding: 0.75rem 1.625rem;
+  border-radius: 6px;
+  background: var(--crimson);
+  color: #fff;
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+  transition: background-color 0.2s, transform 0.35s var(--ease);
+}
+
+.button:hover {
+  background: var(--crimson-deep);
+}
+
+.button:active {
+  transform: scale(0.975);
+}
+
+.button:disabled {
+  background: #6b708a;
+  cursor: not-allowed;
+}
+
+.button[data-kind='whatsapp'] {
+  background: var(--whatsapp);
+  color: #06281a;
+}
+
+.button[data-kind='whatsapp']:hover {
+  background: #43e07f;
+}
+
+.button[data-kind='quiet'] {
+  background: none;
+  color: inherit;
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+.button[data-kind='quiet']:hover {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.wrap {
+  width: min(100% - 2 * var(--gutter), var(--wide));
+  margin-inline: auto;
+}
+
+/* Things that come in once when they are scrolled to (see useReveal). Visible without JavaScript. */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  [data-reveal] {
+    opacity: 0;
+    transform: translateY(1.75rem);
+    transition:
+      opacity 0.7s var(--ease),
+      transform 0.9s var(--ease);
+    transition-delay: calc(var(--i, 0) * 70ms);
+  }
+
+  [data-reveal][data-seen] {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

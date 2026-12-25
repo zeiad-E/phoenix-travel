@@ -1,0 +1,12 @@
+.edge {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(100% - 2px);
+  width: 100%;
+  height: clamp(2rem, 4.2vw, 3.75rem);
+}
+
+/* the paler fibres that show where paper tears */
+.fibre {
+  fill: color-mix(in srgb, currentColor 72%, #cfd9e2);
+}

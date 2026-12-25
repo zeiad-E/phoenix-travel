@@ -1,0 +1,455 @@
+{
+  "seo": {
+    "homeTitle": "Phoenix Travel | Holidays in Marsa Matrouh, Egypt",
+    "homeDescription": "Summer apartments, yacht trips, desert safari nights, water sports, aqua park tickets and transfers in Marsa Matrouh, on Egypt's Mediterranean coast."
+  },
+  "common": {
+    "skip": "Skip to content",
+    "language": "العربية",
+    "languageHint": "Switch to Arabic",
+    "whatsapp": "WhatsApp",
+    "call": "Call us",
+    "whatsappHello": "Hello Phoenix Travel, I'm planning a trip to Marsa Matrouh.",
+    "whatsappAbout": "Hello Phoenix Travel, I'd like to know more about: {name}",
+    "whatsappPage": "Hello Phoenix Travel, I have a question about: {page}"
+  },
+  "nav": {
+    "label": "Main menu",
+    "services": "Services",
+    "stay": "Apartments",
+    "reviews": "Reviews",
+    "about": "About us",
+    "contact": "Contact",
+    "where": "Getting here",
+    "terms": "Booking terms",
+    "privacy": "Privacy",
+    "home": "Phoenix Travel, home page", "homeShort": "Home",
+    "more": "More pages",
+    "menu": "Menu",
+    "close": "Close menu"
+  },
+  "voyage": {
+    "label": "A day in Marsa Matrouh",
+    "hint": "Scroll to live the day",
+    "chapters": [
+      {
+        "id": "sunrise",
+        "time": "Sunrise",
+        "title": "Summer starts in Marsa Matrouh",
+        "text": "Turquoise water and white beaches on Egypt's Mediterranean coast. We book your apartment, your yacht, your night in the desert and the rides between them.",
+        "cta": "Explore services",
+        "href": "#services"
+      },
+      {
+        "id": "morning",
+        "time": "Morning",
+        "title": "Out on the yacht",
+        "text": "Swimming stops in water you can see through, music and food on board, and the best beaches seen from the sea.",
+        "cta": "See yacht trips",
+        "service": "yacht-trips"
+      },
+      {
+        "id": "noon",
+        "time": "Noon",
+        "title": "Up in the air, then across the waves",
+        "text": "Go up with the parasail, then ride a red sports car over the sea. Yes, a car. Or spend the day on the slides at the aqua park.",
+        "cta": "See water sports",
+        "service": "water-games"
+      },
+      {
+        "id": "afternoon",
+        "time": "Afternoon",
+        "title": "Back to your place by the beach",
+        "text": "Furnished apartments close to the sea, for families and groups of friends. You book by the night.",
+        "cta": "Find an apartment",
+        "service": "apartments"
+      },
+      {
+        "id": "night",
+        "time": "Night",
+        "title": "Dinner in the desert",
+        "text": "A beach buggy ride, a Bedouin camp, meat cooked slowly under the sand, and a fire show under the stars.",
+        "cta": "See the safari",
+        "service": "safari"
+      }
+    ],
+    "finale": {
+      "title": "You choose. We bring the fun.",
+      "text": "Send us your dates and we put the whole trip together.",
+      "cta": "Plan my trip on WhatsApp",
+      "second": "See all services"
+    }
+  },
+  "services": {
+    "title": "Everything for your trip, from one team",
+    "intro": "Pick what you like. Prices are in Egyptian pounds, and you pay in cash when you arrive.",
+    "from": "from {price}",
+    "onRequest": "Price on request",
+    "open": "See details and book"
+  },
+  "stay": {
+    "title": "Apartments, by the night",
+    "intro": "Real photos of real apartments. What you see is where you sleep.",
+    "night": "a night",
+    "see": "See it and book",
+    "all": "See all apartments"
+  },
+  "where": {
+    "title": "Where is Marsa Matrouh?",
+    "text": "A quiet harbour town on Egypt's north coast, west of Alexandria. Egyptians have spent their summers here for generations. Agiba, Cleopatra and Rommel beach are all close by.",
+    "sea": "Mediterranean Sea",
+    "matrouh": "Marsa Matrouh",
+    "alexandria": "Alexandria",
+    "cairo": "Cairo",
+    "fromAlex": "From Alexandria",
+    "fromCairo": "From Cairo",
+    "alexDistance": "290 km, about 3.5 hours by road",
+    "cairoDistance": "440 km, about 5 hours by road",
+    "ride": "No car? We can arrange a taxi, a private car, a minibus or a full bus.",
+    "stepsTitle": "How booking works",
+    "steps": [
+      { "title": "Tell us what you want", "text": "Send your dates and the number of people. We answer in English or Arabic." },
+      { "title": "We hold it for you", "text": "Your place is held for 24 hours while we confirm the details with you." },
+      { "title": "Come and enjoy it", "text": "You pay in cash when you arrive." }
+    ]
+  },
+  "footer": {
+    "title": "Ready when you are",
+    "text": "Message us on WhatsApp in English or Arabic. A real person in Marsa Matrouh answers.",
+    "rights": "Phoenix Travel, Marsa Matrouh, Egypt"
+  },
+  "home": { "reviewsTitle": "What guests say", "reviewsAll": "Read all reviews" },
+  "units": {
+    "PER_NIGHT": "a night",
+    "PER_PERSON": "per person",
+    "PER_TICKET": "per ticket",
+    "PER_RIDE": "per ride",
+    "PER_VEHICLE": "per vehicle",
+    "PER_TRIP": "per trip"
+  },
+  "catalog": {
+    "servicesTitle": "Our services",
+    "servicesText": "Everything we arrange in Marsa Matrouh. Open a service to see photos and prices, and to book.",
+    "crumbs": "You are here",
+    "from": "from",
+    "onRequest": "Price on request",
+    "see": "See details",
+    "empty": "Nothing here yet. Message us and we will find it for you.",
+    "filter": {
+      "title": "When are you coming?",
+      "checkIn": "Check in",
+      "checkOut": "Check out",
+      "guests": "Guests",
+      "any": "Any number",
+      "submit": "Show what is free",
+      "reset": "Clear",
+      "loading": "Checking the calendar…",
+      "found": { "one": "{n} place is free on your dates", "other": "{n} places are free on your dates" },
+      "none": "Everything is taken on those nights. Try other dates, or ask us: we may know a place that is not on the site.",
+      "ask": "Ask on WhatsApp",
+      "askText": "Hello Phoenix Travel, I'm looking for a place from {from} to {to}.",
+      "badDates": "Check out must be after check in.",
+      "failed": "We could not check the calendar. Please try again."
+    },
+    "hotel": {
+      "rooms": "Rooms",
+      "facilities": "Facilities",
+      "stars": "{n}-star hotel",
+      "noRooms": "No rooms are on sale right now. Message us and we will ask the hotel for you."
+    },
+    "transport": {
+      "where": "Where do you want to go?",
+      "trip": "The trip",
+      "seats": "{n} seats",
+      "luggage": "{n} bags",
+      "oneWay": "One way",
+      "roundTrip": "Round trip",
+      "book": "Book this ride",
+      "other": "Going somewhere else?",
+      "otherText": "Tell us the places and the date, and we send you a price.",
+      "otherAsk": "Ask for a price",
+      "otherMessage": "Hello Phoenix Travel, I need a ride. From: … To: … Date: …",
+      "allRoutes": "Routes and prices",
+      "perVehicle": "Prices are for the whole vehicle with a driver, not per person."
+    }
+  },
+  "item": {
+    "photos": "Photos",
+    "open": "Open photo {n}",
+    "close": "Close",
+    "next": "Next photo",
+    "prev": "Previous photo",
+    "video": "Video",
+    "about": "About it",
+    "facts": "Good to know",
+    "included": "What is included",
+    "excluded": "Not included",
+    "amenities": "In the apartment",
+    "features": "In the room",
+    "policy": "Cancellation and deposit",
+    "location": "Where it is",
+    "openMap": "Open in Google Maps",
+    "prices": "Prices by date",
+    "until": "{from} to {to}: {price} a night",
+    "season": "Open from {from} to {to}",
+    "guests": { "one": "{n} guest", "other": "Up to {n} guests" },
+    "rooms": { "one": "{n} bedroom", "other": "{n} bedrooms" },
+    "beds": { "one": "{n} bed", "other": "{n} beds" },
+    "baths": { "one": "{n} bathroom", "other": "{n} bathrooms" },
+    "floor": "Floor {n}",
+    "ground": "Ground floor",
+    "view": { "sea": "Sea view", "street": "Street view", "garden": "Garden view" },
+    "beach": "{n} m from the beach",
+    "checkIn": "Check in from {time}, check out by {time2}",
+    "minNights": { "one": "", "other": "At least {n} nights" },
+    "minutes": { "one": "{n} minute", "other": "{n} minutes" },
+    "hours": { "one": "{n} hour", "other": "{n} hours" },
+    "minAge": "From age {n}",
+    "transportYes": "Transport is included",
+    "transportNo": "Transport is not included",
+    "starts": "Starts at {time}",
+    "seats": "{n} seats",
+    "luggage": "Room for {n} bags",
+    "depositFixed": "A deposit of {amount} secures your booking. We arrange it with you when we confirm.",
+    "depositPercent": "A deposit of {amount} of the total secures your booking. We arrange it with you when we confirm.",
+    "amenity": {
+      "kitchen": "Kitchen",
+      "fridge": "Fridge",
+      "tv": "TV",
+      "fan": "Fan",
+      "balcony": "Balcony",
+      "air-conditioning": "Air conditioning",
+      "washing-machine": "Washing machine",
+      "wifi": "Wi-Fi",
+      "water-heater": "Hot water",
+      "elevator": "Elevator",
+      "parking": "Parking",
+      "sea-view": "Sea view",
+      "microwave": "Microwave",
+      "kettle": "Kettle",
+      "iron": "Iron",
+      "safe": "Safe",
+      "minibar": "Minibar",
+      "pool": "Pool"
+    }
+  },
+  "booking": {
+    "title": "Book",
+    "whatsappTitle": "Book on WhatsApp",
+    "whatsappText": "Prices and times change with the day and the weather, so we agree on them with you in a chat.",
+    "whatsappCta": "Book on WhatsApp",
+    "bar": "Book now",
+    "pickStay": "Choose your nights",
+    "pickDay": "Choose a day",
+    "checkIn": "Check in",
+    "checkOut": "Check out",
+    "day": "Day",
+    "clear": "Clear dates",
+    "prevMonth": "Previous month",
+    "nextMonth": "Next month",
+    "taken": "not available",
+    "startHint": "Choose the day you arrive",
+    "endHint": "Now choose the day you leave",
+    "minHint": "The shortest stay is {n} nights",
+    "loading": "Loading the calendar…",
+    "calendarFailed": "The calendar did not load.",
+    "retry": "Try again",
+    "time": "Time",
+    "left": "{n} left",
+    "full": "Full",
+    "adults": "Adults",
+    "children": "Children",
+    "childHint": "{price} each",
+    "guests": "Guests",
+    "roomsCount": "Rooms",
+    "rides": "Rides",
+    "passengers": "Passengers",
+    "vehicles": { "one": "", "other": "{n} vehicles for your group" },
+    "route": "Route",
+    "trip": "Trip",
+    "oneWay": "One way",
+    "roundTrip": "Round trip",
+    "less": "One less",
+    "more": "One more",
+    "total": "Total",
+    "deposit": "Deposit, part of the total",
+    "checking": "Working out the price…",
+    "payNote": "You pay in cash. We confirm by phone or WhatsApp first.",
+    "next": "Continue",
+    "free": "No card needed",
+    "lines": {
+      "nights": { "one": "{n} night × {price}", "other": "{n} nights × {price}" },
+      "nightsRooms": "{nights} × {n} rooms",
+      "adults": { "one": "{n} adult × {price}", "other": "{n} adults × {price}" },
+      "children": { "one": "{n} child × {price}", "other": "{n} children × {price}" },
+      "adultTickets": { "one": "{n} adult ticket × {price}", "other": "{n} adult tickets × {price}" },
+      "childTickets": { "one": "{n} child ticket × {price}", "other": "{n} child tickets × {price}" },
+      "rides": { "one": "{n} ride × {price}", "other": "{n} rides × {price}" },
+      "oneWay": { "one": "One way, {price}", "other": "One way, {n} vehicles × {price}" },
+      "roundTrip": { "one": "Round trip, {price}", "other": "Round trip, {n} vehicles × {price}" }
+    },
+    "errors": {
+      "BOOKING_UNAVAILABLE": "Those dates are not free any more. Please choose others.",
+      "BOOKING_NOT_ALLOWED": "This cannot be booked on the site right now. Message us on WhatsApp.",
+      "MIN_NIGHTS": "The shortest stay here is {minNights} nights.",
+      "TOO_MANY_GUESTS": "There is room for {maxGuests} people at most.",
+      "NO_ROUND_TRIP": "This route is one way only.",
+      "PAYMENT_METHOD_DISABLED": "That way of paying is not available. Choose another.",
+      "TOO_MANY_BOOKINGS": "You have sent many bookings in a short time. Message us on WhatsApp and we will finish it with you.",
+      "TOO_MANY_REQUESTS": "Too many tries in a short time. Wait a few minutes and try again.",
+      "VALIDATION_FAILED": "Please check the marked fields.",
+      "OTHER": "Something went wrong and nothing was booked. Please try again, or message us on WhatsApp."
+    },
+    "form": {
+      "title": "Your details",
+      "text": "We use them only to confirm this booking with you.",
+      "name": "Full name",
+      "country": "Country code",
+      "phone": "Phone number",
+      "phoneHint": "Without the country code",
+      "isWhatsapp": "This number is on WhatsApp",
+      "email": "Email (optional)",
+      "nationality": "Nationality (optional)",
+      "choose": "Choose",
+      "pickup": "Pickup address",
+      "pickupHint": "Hotel name, street or landmark",
+      "pickupTime": "Pickup time",
+      "notes": "Anything we should know? (optional)",
+      "payTitle": "How you pay",
+      "cash": "Cash when you arrive",
+      "online": "Card or wallet online",
+      "terms": "I accept the {link} and the cancellation policy of this service.",
+      "termsLink": "booking terms",
+      "submit": "Send my booking",
+      "sending": "Sending…",
+      "needName": "Write your name.",
+      "needDial": "Choose the country code.",
+      "needPhone": "Write your phone number, digits only.",
+      "badPhone": "This number does not look right. Check the country code and the number.",
+      "badEmail": "This email does not look right.",
+      "needTerms": "Accept the terms to continue.",
+      "summary": "Your booking",
+      "change": "Change",
+      "missing": "Choose your dates first, then come back here.",
+      "missingCta": "Choose dates",
+      "whatsapp": "Ask us on WhatsApp"
+    },
+    "done": {
+      "title": "We have your booking",
+      "titlePlain": "Your booking",
+      "text": "It is held for you until {time}. We will call or message you on {phone} to confirm it.",
+      "textPlain": "Keep this number. Give it to us when you call or write.",
+      "reference": "Booking number",
+      "whatsapp": "Message us about it",
+      "more": "See other services",
+      "wrong": "This booking number is not right.",
+      "wrongText": "Check the link, or message us on WhatsApp and we will look it up."
+    }
+  },
+  "reviews": {
+    "title": "Guest reviews",
+    "text": "Written by people who travelled with us.",
+    "average": "{n} out of 5",
+    "count": { "one": "{n} review", "other": "{n} reviews" },
+    "empty": "No reviews yet. Be the first to write one.",
+    "stars": { "one": "{n} star", "other": "{n} stars" },
+    "reply": "Reply from Phoenix Travel",
+    "older": "Older reviews",
+    "newer": "Newer reviews",
+    "pages": "Review pages",
+    "write": "Write a review",
+    "writeText": "Tell other travellers how it was. We read every review before it appears.",
+    "rating": "Your rating",
+    "name": "Name",
+    "country": "Country",
+    "choose": "Choose",
+    "email": "Email (optional, never shown)",
+    "about": "What is it about? (optional)",
+    "general": "The company in general",
+    "comment": "Your review",
+    "commentHint": "At least 10 letters",
+    "submit": "Send review",
+    "sending": "Sending…",
+    "thanks": "Thank you! Your review will appear after we read it.",
+    "needRating": "Choose how many stars.",
+    "needName": "Write your name.",
+    "needCountry": "Choose your country.",
+    "needComment": "Write at least 10 letters.",
+    "badEmail": "This email does not look right.",
+    "tooMany": "You have already sent several reviews today. Please come back tomorrow.",
+    "failed": "Your review was not sent. Please try again."
+  },
+  "about": {
+    "title": "About Phoenix Travel",
+    "description": "A local tourism company in Marsa Matrouh, run by Moamen Fouda.",
+    "lead": "A travel company from Marsa Matrouh itself, managed by Moamen Fouda.",
+    "sections": [
+      {
+        "title": "Who we are",
+        "text": "We started by helping families find the right summer apartment. Today one team arranges everything a visitor needs on this coast."
+      },
+      {
+        "title": "What we offer",
+        "text": "Summer apartments, yacht trips, desert safari, water sports, aqua park tickets and transfers. You talk to one team on WhatsApp, in one chat."
+      },
+      {
+        "title": "Why travel with us",
+        "text": "We live here. We know the beaches, the best hours to go, and the people who run each trip. Our prices are clear, and we confirm every booking with you ourselves."
+      }
+    ],
+    "cta": "See our services"
+  },
+  "contact": {
+    "title": "Contact us",
+    "description": "Call or message Phoenix Travel on WhatsApp to plan your trip to Marsa Matrouh.",
+    "text": "A question about a trip, an apartment or a booking? WhatsApp is the fastest way.",
+    "whatsapp": "Message us on WhatsApp",
+    "phone": "Phone",
+    "email": "Email",
+    "address": "Address",
+    "hours": "Hours",
+    "social": "Follow us",
+    "map": "Map of our location",
+    "openMap": "Open in Google Maps"
+  },
+  "terms": {
+    "title": "Booking terms",
+    "description": "Terms for bookings made with Phoenix Travel.",
+    "sections": [
+      {
+        "title": "Your booking is a request first",
+        "text": "A booking on this website becomes final when Phoenix Travel confirms it with you by phone or WhatsApp. Until then your dates are held for you for {hours} hours."
+      },
+      {
+        "title": "Prices and payment",
+        "text": "Prices are in Egyptian pounds and are fixed when you book. You pay in cash, unless another way of paying is offered when you book."
+      },
+      {
+        "title": "Deposit and cancellation",
+        "text": "Some services ask for a deposit. The deposit and the cancellation rules are written on the page of each service, and you see them again before you send your booking."
+      }
+    ]
+  },
+  "privacy": {
+    "title": "Privacy policy",
+    "description": "How Phoenix Travel uses your information.",
+    "sections": [
+      {
+        "title": "What we collect",
+        "text": "Only what we need for your booking: your name and phone number and, if you give them, your email, nationality and notes."
+      },
+      {
+        "title": "What we do with it",
+        "text": "We use it to contact you about your booking. We do not sell it. We share it only with the people who run the service you booked."
+      },
+      { "title": "Reviews", "text": "Your name, country and review are public once we publish them. Your email is never shown." },
+      { "title": "Your choice", "text": "To have your information deleted, call us or message us on WhatsApp." }
+    ]
+  },
+  "missing": {
+    "title": "This page has sailed away",
+    "text": "The page you are looking for is not here any more, or the link has a mistake in it.",
+    "cta": "Back to the home page",
+    "services": "See our services"
+  }
+}
