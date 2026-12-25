@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Phoenix Travel API
-  version: 0.3.0
+  version: 0.4.0
   description: |
     REST API for the Phoenix Travel website (Marsa Matrouh, Egypt) and its dashboard.
 
@@ -42,6 +42,8 @@ tags:
     description: |
       Dashboard catalog management. Text comes back raw (`{ "en": ..., "ar": ... }`); names need every
       language, other text may leave one empty. Slugs are made from the English name when not given.
+  - name: Admin media
+    description: The dashboard's media library, and the photo lists of items and hotels.
 paths:
   /health:
     get:
@@ -1156,6 +1158,186 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /admin/media:
+    get:
+      tags: [Admin media]
+      summary: The media library, newest first
+      operationId: adminListMedia
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - { name: kind, in: query, schema: { type: string, enum: [IMAGE, VIDEO, EMBED] } }
+      responses:
+        '200':
+          description: One page of media.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/LibraryMedia' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Admin media]
+      summary: Upload a photo or video, or add a YouTube/Vimeo link
+      description: |
+        Send either a multipart form with one `file`, or JSON with a `url`.
+
+        - Photos (JPEG, PNG, WebP, AVIF, up to 10 MB) become WebP copies 480, 960 and 1600 px wide, turned
+          upright and without metadata. A photo is never enlarged: one narrower than a size gets a copy at
+          its own width instead.
+        - Videos (MP4, WebM, up to 100 MB) are stored as they are.
+
+        The type is read from the file's first bytes, not from its name. Set alt text with PATCH.
+      operationId: adminCreateMedia
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url: { type: string, format: uri, example: 'https://youtu.be/dQw4w9WgXcQ' }
+                alt: { $ref: '#/components/schemas/LocalizedText' }
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [media]
+                properties:
+                  media: { $ref: '#/components/schemas/LibraryMedia' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413':
+          description: "The file is over the limit (`FILE_TOO_LARGE`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: "Not a supported photo or video (`UNSUPPORTED_MEDIA`), or the body is neither JSON nor multipart (`UNSUPPORTED_MEDIA_TYPE`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/media/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [Admin media]
+      summary: Edit alt text
+      operationId: adminUpdateMedia
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [alt]
+              properties:
+                alt: { $ref: '#/components/schemas/LocalizedText' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [media]
+                properties:
+                  media: { $ref: '#/components/schemas/LibraryMedia' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    delete:
+      tags: [Admin media]
+      summary: Delete unused media and its files
+      operationId: adminDeleteMedia
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: "An item, hotel or category uses it (`MEDIA_IN_USE`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/items/{id}/media:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      tags: [Admin media]
+      summary: Set the photos of an item
+      description: Replaces the whole list, in the order sent. The one marked `isCover` is the cover, else the first.
+      operationId: adminSetItemMedia
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MediaLinksInput' }
+      responses:
+        '200':
+          description: The new list.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/AdminMediaLink' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+
+  /admin/hotels/{id}/media:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      tags: [Admin media]
+      summary: Set the photos of a hotel
+      description: Replaces the whole list, in the order sent. The one marked `isCover` is the cover, else the first.
+      operationId: adminSetHotelMedia
+      security: [{ adminCookie: [] }, { adminBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MediaLinksInput' }
+      responses:
+        '200':
+          description: The new list.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/AdminMediaLink' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+
 components:
   securitySchemes:
     adminCookie:
@@ -1872,6 +2054,26 @@ components:
           properties:
             id: { type: string }
             itemId: { type: string }
+    LibraryMedia:
+      allOf:
+        - { $ref: '#/components/schemas/AdminMedia' }
+        - type: object
+          properties:
+            useCount: { type: integer, description: How many items, hotels and category covers use it. }
+
+    MediaLinksInput:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [mediaId]
+            properties:
+              mediaId: { type: string }
+              isCover: { type: boolean }
   responses:
     BadRequest:
       description: The request is invalid (`VALIDATION_FAILED`, `INVALID_JSON`).

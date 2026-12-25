@@ -9,7 +9,7 @@ The backend in `backend/` serves the public website and the dashboard. This guid
 
 All endpoints live under **`/api/v1`**, e.g. `GET http://localhost:4000/api/v1/health`. Uploaded media is served from `/uploads/...`.
 
-The API speaks **JSON only**. Send request bodies as `application/json`, at most **1 MB**; a body of any other type is not read at all (file uploads, added in P4, use `multipart/form-data` with their own limits). Dashboard writes (`POST`, `PUT`, `PATCH`, `DELETE` under `/admin`) answer `415 UNSUPPORTED_MEDIA_TYPE` to any other body type. A plain HTML form on another site cannot send JSON, so this blocks cross-site form attacks.
+The API speaks **JSON only**. Send request bodies as `application/json`, at most **1 MB**; a body of any other type is not read at all (file uploads to `/admin/media` use `multipart/form-data` with their own limits). Dashboard writes (`POST`, `PUT`, `PATCH`, `DELETE` under `/admin`) answer `415 UNSUPPORTED_MEDIA_TYPE` to any other body type. A plain HTML form on another site cannot send JSON, so this blocks cross-site form attacks.
 
 ## Languages
 
@@ -69,12 +69,24 @@ Every error has the same shape:
 | 401 | `INVALID_CREDENTIALS` | Login: wrong username or password. |
 | 401 | `INVALID_REFRESH_TOKEN` | Refresh: the session ended; sign in again. |
 | 404 | `NOT_FOUND` | No such route or record. |
+| 404 | `CATEGORY_NOT_FOUND`, `HOTEL_NOT_FOUND`, `ITEM_NOT_FOUND`, `MEDIA_NOT_FOUND`, `ROUTE_NOT_FOUND`, `SLOT_NOT_FOUND`, `PRICE_RULE_NOT_FOUND`, `BLOCK_NOT_FOUND` | That record does not exist, or (on public pages) is hidden. |
+| 400 | `UPLOAD_FAILED` | The multipart upload was malformed; send one file in the `file` field. |
+| 409 | `SLUG_TAKEN` | Another record already uses this slug. |
+| 409 | `CATEGORY_NOT_EMPTY` / `HOTEL_NOT_EMPTY` | It still has items (archived ones count). Hide it instead. |
+| 409 | `MEDIA_IN_USE` | An item, hotel or category uses this media. |
+| 409 | `PRICE_RULE_OVERLAP` | The dates overlap another period price of the item. |
+| 409 | `SLOT_TIME_TAKEN` / `SLOT_HAS_BOOKINGS` | Another active slot starts then / the slot is booked, so deactivate it instead. |
 | 409 | `ALREADY_EXISTS` | A unique value (e.g. a slug) is already taken. |
 | 409 | `REFERENCE_CONFLICT` | The record is linked to other data. |
 | 409 | `USERNAME_TAKEN` | Another admin already uses this username. |
 | 413 | `PAYLOAD_TOO_LARGE` | The body is over the size limit. |
+| 413 | `FILE_TOO_LARGE` | A photo over 10 MB or a video over 100 MB. |
+| 415 | `UNSUPPORTED_MEDIA` | Not a JPEG, PNG, WebP or AVIF photo, nor an MP4 or WebM video (checked by content, not name). |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | A dashboard write sent a body that is not JSON (or multipart). |
 | 415 | `UNSUPPORTED_ENCODING` / `UNSUPPORTED_CHARSET` | The body uses an encoding the API does not read. |
+| 422 | `MODE_LOCKED` | The category has items, so its booking mode is fixed. |
+| 422 | `WRONG_BOOKING_MODE` | This part does not apply to the item's booking mode (e.g. a route on an apartment). |
+| 422 | `BLOCK_EXCEEDS_STOCK` | The block takes more units than the item has. |
 | 422 | `CANNOT_DELETE_SELF` / `LAST_ADMIN` | An admin tried to delete their own account, or the last admin. |
 | 429 | `TOO_MANY_REQUESTS` | Rate limit reached; wait `Retry-After` seconds. |
 | 429 | `TOO_MANY_ATTEMPTS` | Too many failed logins; wait 15 minutes. |
@@ -90,6 +102,29 @@ List endpoints take `?page=1&pageSize=20` (`pageSize` at most 100) and return:
 ```json
 { "data": [ … ], "meta": { "page": 1, "pageSize": 20, "total": 42 } }
 ```
+
+## Catalog
+
+Every category has a **booking mode**, fixed once it has items. It decides which fields and parts its items take:
+
+| Mode | For | Priced | Parts |
+|---|---|---|---|
+| `STOCK` | hotel room types (need a `hotelId`) | per night | period prices, blocked dates |
+| `UNIT` | apartments (always one unit) | per night | period prices, blocked dates |
+| `ROUTE` | transportation | per vehicle or trip, by route | routes |
+| `ACTIVITY` | safari, water games, tickets | per person, ticket or ride | time slots |
+| `INQUIRY` | yacht trips | on request | none: booked on WhatsApp |
+
+- Public pages show only active records. An item also disappears when its category or hotel is hidden, or when it is archived.
+- `bookable: false` means the item cannot be booked on the site. Show a WhatsApp button with `whatsappMessage`.
+- `fromPrice` is the base price, or a vehicle's cheapest route. `null` means "price on request".
+- Deleting an item that has bookings archives it (`200 { "archived": true }`); otherwise it is deleted (`204`).
+
+### Media
+
+`POST /admin/media` takes one `file` (multipart) or a YouTube/Vimeo link (`{ "url": "…" }`). Photos are converted to WebP copies 480, 960 and 1600 px wide, turned upright, and stripped of metadata such as the GPS position. They are never enlarged, so use the keys of `variants` for a `srcset` instead of assuming three sizes. File addresses start with `/uploads/`; put the API origin in front.
+
+Then attach media with `PUT /admin/items/{id}/media` or `PUT /admin/hotels/{id}/media`. Send the whole list in display order; the one marked `isCover` is the cover, else the first.
 
 ## Rate limits
 
@@ -108,6 +143,12 @@ Limits count the visitor's IP, so behind a proxy (Nginx, a load balancer) set `T
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | GET | `/health` | — | API and database status |
+| GET | `/settings/public` | — | Contact details and booking settings for the site |
+| GET | `/categories` | — | Active categories |
+| GET | `/categories/{slug}` | — | A category and a page of its items (search, price filter) |
+| GET | `/hotels` | — | Active hotels |
+| GET | `/hotels/{slug}` | — | A hotel and its room types |
+| GET | `/items/{slug}` | — | An item's page |
 | POST | `/admin/auth/login` | — | Sign in |
 | POST | `/admin/auth/refresh` | refresh cookie | New tokens |
 | POST | `/admin/auth/logout` | — | Sign out |
@@ -117,4 +158,19 @@ Limits count the visitor's IP, so behind a proxy (Nginx, a load balancer) set `T
 | PATCH | `/admin/admins/{id}` | admin | Rename an admin or change their password |
 | DELETE | `/admin/admins/{id}` | admin | Remove an admin |
 
-This table grows with each phase (catalog in P4, bookings in P5, reviews and reports in P6).
+| GET, PUT | `/admin/settings` | admin | Site settings |
+| GET, POST | `/admin/categories` | admin | List, add |
+| GET, PATCH, DELETE | `/admin/categories/{id}` | admin | Read, edit, delete an empty one |
+| GET, POST | `/admin/hotels` | admin | List, add |
+| GET, PATCH, DELETE | `/admin/hotels/{id}` | admin | Read, edit, delete one without rooms |
+| PUT | `/admin/hotels/{id}/media` | admin | Set its photos |
+| GET, POST | `/admin/items` | admin | List (filters, paging), add |
+| GET, PATCH, DELETE | `/admin/items/{id}` | admin | Read, edit, delete or archive |
+| POST | `/admin/items/{id}/duplicate` | admin | Copy |
+| PUT | `/admin/items/{id}/media` | admin | Set its photos |
+| GET, POST | `/admin/items/{id}/routes`, `/slots`, `/price-rules`, `/blocks` | admin | An item's parts |
+| PATCH, DELETE | `/admin/routes/{id}`, `/admin/slots/{id}`, `/admin/price-rules/{id}`, `/admin/blocks/{id}` | admin | Edit, delete one part |
+| GET, POST | `/admin/media` | admin | Library, upload |
+| PATCH, DELETE | `/admin/media/{id}` | admin | Alt text, delete unused |
+
+This table grows with each phase (bookings in P5, reviews and reports in P6).

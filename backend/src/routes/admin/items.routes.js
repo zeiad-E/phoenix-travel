@@ -1,8 +1,10 @@
 import { Router } from 'express';
 import * as itemsController from '../../controllers/admin/items.controller.js';
+import * as mediaController from '../../controllers/admin/media.controller.js';
 import * as partsController from '../../controllers/admin/itemParts.controller.js';
 import { validate } from '../../middlewares/validate.js';
 import { IdParams } from '../../validators/common.validators.js';
+import { MediaLinksBody } from '../../validators/media.validators.js';
 import {
   AdminItemsQuery,
   BlockBody,
@@ -29,6 +31,7 @@ export function adminItemsRoutes() {
   router.patch('/:id', validate({ params: IdParams, body: UpdateItemBody }), itemsController.update);
   router.delete('/:id', validate({ params: IdParams }), itemsController.remove);
   router.post('/:id/duplicate', validate({ params: IdParams }), itemsController.duplicate);
+  router.put('/:id/media', validate({ params: IdParams, body: MediaLinksBody }), mediaController.setLinks('item'));
   for (const [path, body, controller] of PARTS) {
     router.get(`/:id/${path}`, validate({ params: IdParams }), controller.list);
     router.post(`/:id/${path}`, validate({ params: IdParams, body: body.create }), controller.create);

@@ -5,10 +5,10 @@
 // - Starter content (categories, items, photos, sample reviews) is loaded
 //   only once per database. After that the dashboard owns it, so a later run never
 //   brings back something the admin deleted.
-import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { prisma } from '../prisma.js';
+import { storeImage } from '../../services/imagePipeline.js';
 import { ensureAdmin } from './admin.js';
 import { settings } from './data/settings.js';
 import { categories } from './data/categories.js';
@@ -18,7 +18,6 @@ import { reviews, SAMPLE_NOTE } from './data/reviews.js';
 const backendDir = fileURLToPath(new URL('../../../', import.meta.url));
 const assetsDir = fileURLToPath(new URL('./assets/', import.meta.url));
 const uploadDir = path.resolve(backendDir, process.env.UPLOAD_DIR ?? './uploads');
-const manifest = JSON.parse(await readFile(path.join(assetsDir, 'manifest.json'), 'utf8'));
 
 const STARTER_MARKER = 'system.starterContentSeededAt';
 
@@ -37,28 +36,14 @@ async function createIfMissing(model, where, data) {
   return prisma[model].create({ data });
 }
 
-// Copies a seed asset into UPLOAD_DIR/seed/ and returns its Media id. Variants all point
-// at the original until the upload pipeline (P4) produces real resized copies.
+// Puts a seed photo through the same pipeline as a dashboard upload (WebP copies at each width) and
+// returns its Media id. The id is fixed per file, so an item and a category can share one photo.
 async function seedImage(file, alt = {}) {
-  const meta = manifest[file];
-  if (!meta) throw new Error(`Seed asset not in manifest.json: ${file}`);
-  const relPath = `seed/${file}`;
-  const target = path.join(uploadDir, relPath);
-  await mkdir(path.dirname(target), { recursive: true });
-  await copyFile(path.join(assetsDir, file), target);
-
   const id = `seed_${file.replace(/[^a-z0-9]+/gi, '_')}`;
-  await createIfMissing('media', { id }, {
-    id,
-    kind: 'IMAGE',
-    path: relPath,
-    variants: { 480: relPath, 960: relPath, 1600: relPath },
-    width: meta.width,
-    height: meta.height,
-    sizeBytes: meta.sizeBytes,
-    mime: meta.mime,
-    alt,
-  });
+  if (await prisma.media.findUnique({ where: { id } })) return id;
+  const stored = await storeImage(path.join(assetsDir, file), uploadDir);
+  if (!stored) throw new Error(`Seed photo is missing or unreadable: ${file}`);
+  await createIfMissing('media', { id }, { id, ...stored, alt });
   return id;
 }
 

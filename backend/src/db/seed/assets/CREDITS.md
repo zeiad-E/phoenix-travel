@@ -1,6 +1,6 @@
 # Seed image sources
 
-Every image here comes from the client's Google Drive (account `phoenixtravel90@gmail.com`, shared folder "سياحي"). Each was resized to at most 1600 px and saved without EXIF metadata. `manifest.json` lists the size of each file.
+Every image here comes from the client's Google Drive (account `phoenixtravel90@gmail.com`, shared folder "سياحي"). Each was resized to at most 1600 px and saved without EXIF metadata.
 
 | Files | Source in Drive | Notes |
 |---|---|---|

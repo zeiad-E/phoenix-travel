@@ -18,8 +18,13 @@ export const API_RATE_LIMIT = Object.freeze({ windowMs: 5 * 60 * 1000, limit: 30
 
 export const JSON_BODY_LIMIT = '1mb';
 
-// Largest video the dashboard may upload (images are smaller). P4's upload middleware enforces it.
+// Largest files the dashboard may upload. The upload middleware stops anything over the video
+// limit while it streams in; the media service then holds images to their own limit.
 export const MAX_VIDEO_UPLOAD_BYTES = 100 * 1024 * 1024;
+export const MAX_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+// Widths of the WebP copies made of every photo (never wider than the original).
+export const IMAGE_WIDTHS = Object.freeze([480, 960, 1600]);
 
 // HTTP server timeouts (server.js).
 // - headersTimeout: a client must send its headers quickly (stops slow-header attacks).

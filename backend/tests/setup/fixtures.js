@@ -1,11 +1,13 @@
+import bcrypt from 'bcryptjs';
 import request from 'supertest';
-import { hashPassword } from '../../src/utils/password.js';
 import { prisma } from './db.js';
 
 export const PASSWORD = 'correct-horse-1';
 
+// Accounts made here get a cheap hash (cost 4, not the app's 12): the cost is part of the hash, so
+// signing in with them is fast too. Accounts made through the API still use the real cost.
 export async function createAdmin(username = 'owner', password = PASSWORD) {
-  return prisma.adminUser.create({ data: { username, passwordHash: await hashPassword(password) } });
+  return prisma.adminUser.create({ data: { username, passwordHash: await bcrypt.hash(password, 4) } });
 }
 
 // Set-Cookie headers → { px_at: { value, attrs: 'HttpOnly; Path=/; ...' }, ... }

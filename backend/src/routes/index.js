@@ -6,6 +6,7 @@ import { adminUsersRoutes } from './admin/adminUsers.routes.js';
 import { adminCategoriesRoutes } from './admin/categories.routes.js';
 import { adminHotelsRoutes } from './admin/hotels.routes.js';
 import { adminItemPartRoutes, adminItemsRoutes } from './admin/items.routes.js';
+import { adminMediaRoutes } from './admin/media.routes.js';
 import { authRoutes } from './admin/auth.routes.js';
 import { adminSettingsRoutes } from './admin/settings.routes.js';
 import { categoriesRoutes } from './public/categories.routes.js';
@@ -42,6 +43,7 @@ const ADMIN_MODULES = [
   ['/hotels', adminHotelsRoutes],
   ['/items', adminItemsRoutes],
   ...adminItemPartRoutes, // /routes, /slots, /price-rules, /blocks
+  ['/media', adminMediaRoutes],
 ];
 
 export function createApiRouter() {
